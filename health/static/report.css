@@ -14,12 +14,9 @@ body.report-page { background: var(--bg); padding: 16px; }
 .report-table-wrap { overflow-x: auto; margin-bottom: 8px; }
 /* Таблица всегда по ширине листа: длинные названия, нормы и текстовые результаты переносятся */
 .report-table { width: 100%; border-collapse: collapse; font-size: 11px; table-layout: fixed; }
-.report-table col.c-name { width: 30%; }
-.report-table col.c-unit { width: 9%; }
-.report-table col.c-ref { width: 17%; }
 .report-table th, .report-table td {
   border: 1px solid var(--rep-line); padding: 3px 5px; color: #111; background: #fff;
-  overflow-wrap: anywhere; hyphens: auto; vertical-align: top;
+  overflow-wrap: break-word; vertical-align: top;
 }
 .report-table th { font-weight: 600; background: #f4f4f5; }
 .report-table th.r { white-space: nowrap; overflow-wrap: normal; }

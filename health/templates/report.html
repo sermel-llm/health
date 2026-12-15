@@ -32,7 +32,9 @@
       {% for dates in g.date_chunks %}
       <div class="report-table-wrap">
       <table class="report-table">
-        <colgroup><col class="c-name"><col class="c-unit"><col class="c-ref">{% for d in dates %}<col>{% endfor %}</colgroup>
+        {# Ширины по числу дат: даты не шире нужного, остальное — названию #}
+        {% set date_w = [11, 40 / (dates | length)] | min %}
+        <colgroup><col><col style="width:12%"><col style="width:14%">{% for d in dates %}<col style="width:{{ '%.2f' % date_w }}%">{% endfor %}</colgroup>
         <thead><tr><th class="name">Показатель</th><th class="unit">Ед.</th><th class="ref">Норма</th>
           {% for d in dates %}<th class="r">{{ d | short_date }}</th>{% endfor %}</tr></thead>
         <tbody>

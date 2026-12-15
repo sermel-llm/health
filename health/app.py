@@ -39,6 +39,7 @@ def start_queue() -> None:
 async def lifespan(_app: FastAPI):
     with SessionLocal() as session:
         dictionary.sync_dictionary(session)
+        dictionary.rematch_auto(session)
         pipeline.requeue_stuck(session)
     start_queue()
     yield

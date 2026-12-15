@@ -171,7 +171,18 @@ SEEDS: tuple[Seed, ...] = (
     _s("K", "Калий", "K", "Биохимия", "ммоль/л", "Калий общий"),
     _s("NA", "Натрий", "Na", "Биохимия", "ммоль/л", "Натрий общий"),
     _s("LDH", "ЛДГ", "LDH", "Биохимия", "Ед/л", "Лактатдегидрогеназа"),
-    _s("CRP", "С-реактивный белок", "СРБ", "Биохимия", "мг/л", "СРБ"),
+    _s(
+        "CRP",
+        "С-реактивный белок",
+        "СРБ",
+        "Биохимия",
+        "мг/л",
+        "СРБ",
+        "CRP",
+        "Определение белков острой фазы С-реактивный белок",
+        "С-реактивный белок, ультрачувствительный метод",
+    ),
+    _s("CA", "Кальций общий", "Ca", "Биохимия", "ммоль/л", "Кальций"),
     _s("PROT", "Общий белок", None, "Биохимия", "г/л", "Белок общий"),
     _s("ALB", "Альбумин", None, "Биохимия", "г/л"),
     _s("ALP", "Щелочная фосфатаза", "ALP", "Биохимия", "Ед/л"),
@@ -184,7 +195,8 @@ SEEDS: tuple[Seed, ...] = (
     _s("INR", "МНО", "INR", "Коагулограмма", None),
     _s("PTI", "Протромбиновый индекс", "ПТИ", "Коагулограмма", "%"),
     _s("QUICK", "Протромбин по Квику", None, "Коагулограмма", "%"),
-    _s("FIB", "Фибриноген", None, "Коагулограмма", "г/л"),
+    _s("FIB", "Фибриноген", None, "Коагулограмма", "г/л", "Концентрация фибриногена"),
+    _s("TT", "Тромбиновое время", "TT", "Коагулограмма", "с"),
     # --- Общий анализ мочи ---
     _s("U_COLOR", "Цвет", None, URINE_GROUP, None),
     _s("U_CLARITY", "Прозрачность", None, URINE_GROUP, None),
@@ -233,6 +245,7 @@ SEEDS: tuple[Seed, ...] = (
     _s("U_YEAST", "Дрожжевые клетки", None, URINE_GROUP, None, "Почкующиеся дрожжевые клетки"),
     _s("U_MUC", "Слизь", None, URINE_GROUP, None),
     _s("U_CRYST", "Кристаллы", None, URINE_GROUP, None, "Соли"),
+    _s("U_SPERM", "Сперматозоиды", None, URINE_GROUP, None),
 )
 
 # Латинские буквы, похожие на кириллические (в бланках встречается «PСT» с русской «С»)
@@ -263,7 +276,9 @@ def _bracket_codes(name: str) -> list[str]:
 
 
 def is_urine(panel_title: str) -> bool:
-    return "моч" in panel_title.lower()
+    """Исследование мочи: «Клинический анализ мочи», «ОБЩИЙ АНАЛИЗ МОЧИ», «белок в моче».
+    Не «Мочевая кислота» и не «Мочевина» — это биохимия крови."""
+    return bool(re.search(r"\bмоч(а|и|у|ой|е)\b", panel_title.lower()))
 
 
 def sync_dictionary(session: Session) -> None:
@@ -290,13 +305,16 @@ def sync_dictionary(session: Session) -> None:
     session.commit()
 
 
-def match(session: Session, raw_name: str, panel_title: str) -> Parameter | None:
+def match(
+    session: Session, raw_name: str, panel_title: str, include_auto: bool = True
+) -> Parameter | None:
     """Показатель справочника для названия с бланка или None, если такого нет."""
     urine = is_urine(panel_title)
     candidates = [
         p
         for p in session.scalars(select(Parameter))
-        if (p.group == URINE_GROUP) == urine or (p.auto and p.group == "Прочее")
+        if (include_auto or not p.auto)
+        and ((p.group == URINE_GROUP) == urine or (p.auto and p.group == "Прочее"))
     ]
     full, bare = normalize(raw_name), _without_brackets(raw_name)
     for key in (full, bare):
@@ -311,3 +329,30 @@ def match(session: Session, raw_name: str, panel_title: str) -> Parameter | None
         if any(normalize(s) in codes for s in (p.synonyms or [])):
             return p
     return None
+
+
+def rematch_auto(session: Session) -> int:
+    """Перепривязать результаты автоматически добавленных показателей, если справочник
+    теперь их знает (или если группа была определена неверно). Возвращает число перепривязок."""
+    from health.models import Result
+
+    moved = 0
+    autos = session.scalars(select(Parameter).where(Parameter.auto)).all()
+    for param in autos:
+        results = session.scalars(select(Result).where(Result.parameter_id == param.id)).all()
+        for result in results:
+            title = result.panel.title
+            known = match(session, result.raw_name, title, include_auto=False)
+            if known is not None:
+                result.parameter = known
+                moved += 1
+        remaining = [r for r in results if r.parameter_id == param.id and r.parameter is param]
+        if not remaining:
+            session.delete(param)
+            continue
+        urine = any(is_urine(r.panel.title) for r in remaining)
+        group = URINE_GROUP if urine else "Прочее"
+        if param.group != group:
+            param.group = group
+    session.commit()
+    return moved

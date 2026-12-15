@@ -1,5 +1,7 @@
 #!/bin/sh
 # Запуск контейнера: копия БД → миграции → веб-сервер.
+# Если передана команда (`docker compose run --rm app health hash-password`) — выполнить её
+# от пользователя app, без копии, миграций и сервера.
 set -eu
 
 if [ "$(id -u)" = "0" ]; then
@@ -7,6 +9,10 @@ if [ "$(id -u)" = "0" ]; then
     mkdir -p /data/backups /data/claude /data/files
     chown -R app:app /data
     exec setpriv --reuid=app --regid=app --init-groups "$0" "$@"
+fi
+
+if [ "$#" -gt 0 ]; then
+    exec "$@"
 fi
 
 DB=/data/health.db

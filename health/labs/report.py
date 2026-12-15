@@ -68,7 +68,9 @@ def build(
     report = Report(start, end)
     by_group: dict[str, list[Row]] = {}
     for s in sorted(labseries.all_series(session).values(), key=lambda s: s.parameter.id):
-        if s.parameter.group not in groups and not (with_watched and s.parameter.watched):
+        # Галочка «под наблюдением» снята — такие показатели как все остальные
+        watched = with_watched and s.parameter.watched
+        if s.parameter.group not in groups and not watched:
             continue
         cells: dict[date, labseries.Point] = {}
         for p in s.points:
@@ -77,10 +79,10 @@ def build(
         if not cells:
             continue
         row = Row(s, cells)
-        if only_flagged and not row.flagged and not s.parameter.watched:
+        if only_flagged and not row.flagged and not watched:
             continue
         by_group.setdefault(s.parameter.group, []).append(row)
-        if s.parameter.watched:
+        if watched:
             report.charts.append(row)
     order = {g: i for i, g in enumerate(labseries.GROUP_ORDER)}
     for name in sorted(by_group, key=lambda g: (order.get(g, 99), g)):

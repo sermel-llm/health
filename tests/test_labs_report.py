@@ -94,3 +94,20 @@ def test_report_pages(isolated):
     assert swapped.status_code == 200 and "01.01.2026 — 01.03.2026" in swapped.text
     assert client.get("/report/view", params={"start": "abc", "days": "x"}).status_code == 200
     assert client.get("/static/report.css").status_code == 200
+
+
+def test_unchecked_watched_means_no_special_treatment(isolated):
+    with isolated() as s:
+        add(s, "PLT", date(2026, 1, 1), "250", ref="180 - 320")
+        add(s, "PLT", date(2026, 2, 1), "260", ref="180 - 320")
+        add(s, "WBC", date(2026, 2, 1), "3,0")
+        watch(s, "PLT")
+        rep = report.build(
+            s, date(2026, 1, 1), date(2026, 3, 1), ["ОАК"], only_flagged=True, with_watched=False
+        )
+        assert rep.charts == []  # без мини-графиков
+        assert [r.series.parameter.code for r in rep.groups[0].rows] == ["WBC"]  # PLT в норме
+    page = TestClient(app).get(
+        "/report/view", params={"start": "2026-01-01", "end": "2026-03-01", "groups": "ОАК"}
+    )
+    assert "Динамика показателей под наблюдением" not in page.text

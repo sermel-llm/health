@@ -51,7 +51,8 @@ class Group:
         unit_w = pct(longest(units), 6, 18)
         ref_w = pct(longest(refs), 9, 18)
         # Названию показателя — не меньше 24 %: оно переносится по словам
-        date_w = min(pct(longest(values), 8, 18), (76 - unit_w - ref_w) / len(dates))
+        # Не уже 10 %: иначе не влезает заголовок даты «26.11.26»
+        date_w = min(pct(max(longest(values), 8), 10, 18), (76 - unit_w - ref_w) / len(dates))
         return unit_w, ref_w, date_w
 
     def date_width(self, dates: list[date]) -> float:

@@ -120,7 +120,7 @@ def test_date_width_follows_longest_value(isolated):
         add(s, "WBC", date(2026, 1, 1), "5,0")
         rep = report.build(s, date(2026, 1, 1), date(2026, 1, 2), ["ОАК", "ОАМ"])
         oak, oam = rep.groups
-        assert oak.date_width(oak.dates) == 8.0  # числа — узко
+        assert oak.date_width(oak.dates) == 12.1  # числа — узко, но дата в заголовке влезает
         assert oam.date_width(oam.dates) >= 14  # «Отрицательно» — шире
         unit_w, ref_w, _ = oam.widths(oam.dates)
         assert ref_w >= 14  # норма «Отрицательно» целиком

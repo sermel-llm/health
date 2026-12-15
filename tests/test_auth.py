@@ -117,3 +117,12 @@ def test_hash_password_cli_rejects_short(monkeypatch):
 
     monkeypatch.setattr(cli.getpass, "getpass", lambda prompt: "short")
     assert cli.cmd_hash_password() == 1
+
+
+def test_empty_password_hash_means_not_set(monkeypatch):
+    # Строка «HEALTH_PASSWORD_HASH=» из .env.example: в dev интерфейс открыт, а не заперт
+    monkeypatch.setenv("HEALTH_PASSWORD_HASH", "")
+    monkeypatch.setenv("HEALTH_SECRET_KEY", "")
+    get_settings.cache_clear()
+    assert get_settings().password_hash is None and get_settings().secret_key is None
+    assert TestClient(app).get("/settings").status_code == 200

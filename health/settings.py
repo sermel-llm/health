@@ -4,7 +4,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,6 +24,12 @@ class Settings(BaseSettings):
     secret_key: SecretStr | None = None
     # Cookie только по HTTPS. false — только для локальной разработки по http
     cookie_secure: bool = True
+
+    @field_validator("password_hash", "secret_key", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value):
+        # Пустая строка из .env.example означает «не задано», а не пустой пароль
+        return value or None
 
     @property
     def data_dir(self) -> Path:

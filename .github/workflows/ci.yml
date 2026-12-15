@@ -50,6 +50,9 @@ jobs:
           done
           docker exec app test -f /data/health.db
           docker exec app claude --version
+          # Команда в контейнере выполняется сама, а не запускает сервер
+          docker run --rm health:ci health secret-key | grep -q '^HEALTH_SECRET_KEY='
+          docker run --rm health:ci health files-key | grep -q '^HEALTH_FILES_KEY=' 
 
       - name: Logs on failure
         if: failure()

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Сводка{% endblock %} — perkd/health</title>
+  <link rel="icon" href="/static/favicon.svg?v={{ app_version }}" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="preload" href="/static/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/static/perkd.css?v={{ app_version }}">
+</head>
+<body>
+  <header class="topbar"><div class="topbar-in">
+    <a class="brand" href="/"><span class="dot"></span>perkd<span class="mod">/health</span></a>
+    {% set path = request.url.path %}
+    <nav class="tabs">
+      <a href="/" {% if path == "/" %}class="on"{% endif %}>Сводка</a>
+      <a href="/settings" {% if path == "/settings" %}class="on"{% endif %}>Настройки</a>
+    </nav>
+    <span class="spacer"></span>
+    {% if login_required() and request.session.get("user") %}
+      <form method="post" action="/logout"><button class="btn ghost sm">{{ icon("log-out") }}Выйти</button></form>
+    {% endif %}
+  </div></header>
+  <main class="page">
+    {% if auth_warning() %}<div class="notice warn">{{ icon("triangle-alert") }}<span>{{ auth_warning() }}</span></div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="foot">
+    <span>health {{ app_version }}</span><span>·</span><span>AGPL-3.0</span><span>·</span>
+    <span>не медицинское изделие: решения о лечении принимает врач</span>
+  </footer>
+</body>
+</html>

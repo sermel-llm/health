@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- perkd: зелёный квадрат со свечением. Фон под тему системы; «дыхание» видно там,
+       где браузер анимирует SVG-иконки (Firefox), в остальных — статичное свечение -->
+  <style>
+    .bg { fill: #ffffff; stroke: #e4e4e7; }
+    .dot { fill: #16a34a; }
+    .glow { fill: #16a34a; opacity: .45; animation: alive 3.2s ease-in-out infinite alternate; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #09090b; stroke: #27272a; }
+      .dot, .glow { fill: #4ade80; }
+    }
+    @keyframes alive { from { opacity: .3; } to { opacity: .7; } }
+    @media (prefers-reduced-motion: reduce) { .glow { animation: none; } }
+  </style>
+  <defs><filter id="blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter></defs>
+  <rect class="bg" x="0.5" y="0.5" width="31" height="31" rx="7"/>
+  <rect class="glow" x="9" y="9" width="14" height="14" rx="3.5" filter="url(#blur)"/>
+  <rect class="dot" x="10" y="10" width="12" height="12" rx="3"/>
+</svg>

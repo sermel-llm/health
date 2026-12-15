@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Настройки{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>Настройки</h1>
+  <div class="desc">Состояние сервиса</div>
+</div></div>
+
+<section class="card panel">
+  <div class="panel-head"><h2>О сервисе</h2></div>
+  <table class="kv">
+    <tr><th>Версия</th><td class="num">{{ app_version }}</td></tr>
+    <tr><th>Режим</th><td>{{ env }}</td></tr>
+    <tr><th>Вход</th><td>{{ "свой пароль" if auth_mode == "internal" else "общий вход perkd" }}</td></tr>
+    <tr><th>Часовой пояс</th><td>{{ timezone }}</td></tr>
+    <tr><th>Схема базы</th><td class="num">{{ db_revision or "—" }}</td></tr>
+  </table>
+</section>
+{% endblock %}

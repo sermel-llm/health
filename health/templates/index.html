@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>Сводка</h1>
+  <div class="desc">Анализы, динамика и то, что требует внимания</div>
+</div></div>
+
+<div class="stats">
+  {% for label, value, hint in stats %}
+  <div class="card stat">
+    <div class="label">{{ label }}</div>
+    <div class="value">{{ value }}</div>
+    <div class="hint">{{ hint }}</div>
+  </div>
+  {% endfor %}
+</div>
+
+<section class="card panel">
+  <div class="panel-head"><h2>Требует внимания</h2></div>
+  <div class="empty">
+    Анализов пока нет. В следующей версии здесь появится загрузка PDF из ЕМИАС и лабораторий:
+    показатели разложатся по местам, а отклонения от нормы будут видны сразу.
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,17 @@
+services:
+  app:
+    build: .
+    container_name: health
+    env_file: .env
+    environment:
+      # Overrides a relative path from .env: the database must live on the volume.
+      HEALTH_DATABASE_PATH: /data/health.db
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    networks:
+      - web
+
+networks:
+  web:
+    external: true

@@ -1,0 +1,93 @@
+{% extends "base.html" %}
+{% block title %}{{ param.name }}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>{{ param.name }}{% if param.short %} <span class="muted">{{ param.short }}</span>{% endif %}</h1>
+  <div class="desc"><a href="/labs">Показатели</a> · {{ param.group }}{% if series.main_unit %} · {{ series.numeric[-1].result.unit if series.numeric else "" }}{% endif %}</div>
+</div><span class="spacer"></span>
+  <form method="post" action="/labs/{{ param.code }}/watch">
+    <button class="btn {{ 'primary' if param.watched }}">{{ icon("star-filled" if param.watched else "star") }}{{ "Под наблюдением" if param.watched else "Наблюдать" }}</button>
+  </form>
+</div>
+
+{% if reasons %}<div class="notice warn">{{ icon("triangle-alert") }}<span>Требует внимания: {{ reasons | join(", ") }}</span></div>{% endif %}
+
+{% set last = series.latest %}
+<div class="stats">
+  {% set lf = series.flag_of(last) if last else None %}
+  <div class="card stat"><div class="label">Последнее</div>
+    <div class="value {{ 'text-err' if lf }}">{{ last.result.raw_value if last else "—" }}{% if lf == "low" %}↓{% elif lf == "high" %}↑{% endif %}</div>
+    <div class="hint">{{ last.taken_on | date if last else "" }}{% if last %} · норма {{ series.ref_text_of(last) or "—" }}{% endif %}</div></div>
+  <div class="card stat"><div class="label">Минимум</div><div class="value">{{ "%g" % stat_min if stat_min is not none else "—" }}</div><div class="hint">за всё время</div></div>
+  <div class="card stat"><div class="label">Максимум</div><div class="value">{{ "%g" % stat_max if stat_max is not none else "—" }}</div><div class="hint">за всё время</div></div>
+  <div class="card stat"><div class="label">Изменение</div><div class="value">{{ ("%+.0f%%" % change) if change is not none else "—" }}</div><div class="hint">к прошлому значению</div></div>
+</div>
+
+<section class="card panel">
+  <div class="panel-head"><h2>Динамика</h2><span class="desc">{% if main_ref %}полоса — норма ЕМИАС {{ main_ref.text }}{% else %}полоса — норма с бланка каждого анализа{% endif %}</span></div>
+  {% if chart["values"] | length >= 2 %}
+    <div class="chart-box"><canvas id="chart" aria-label="График {{ param.name }}"></canvas></div>
+    {% if other_units %}<div class="panel-foot muted" style="font-size:13px">Часть значений в другой единице — они есть в таблице ниже, но не на графике.</div>{% endif %}
+  {% else %}
+    <div class="empty">Для графика нужно хотя бы два числовых значения.</div>
+  {% endif %}
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><h2>Все значения</h2><span class="count">{{ series.points | length }}</span></div>
+  <table>
+    <tr><th>Дата взятия</th><th class="r">Результат</th><th>Ед.</th><th>Норма на бланке</th><th>Источник</th><th>Как на бланке</th></tr>
+    {% for p in series.points | reverse %}{% set f = series.flag_of(p) %}
+    <tr class="{{ 'flag-' ~ f if f }}">
+      <td class="mono">{{ p.taken_on | date }}</td>
+      <td class="r num">{{ p.result.raw_value }}{% if f == "low" %} ↓{% elif f == "high" %} ↑{% endif %}</td>
+      <td>{{ p.result.unit or "" }}</td><td>{{ p.result.ref_text or "" }}</td>
+      <td>{{ p.lab or "—" }} · <a href="/review/{{ p.doc_id }}">док. {{ p.doc_id }}</a></td>
+      <td class="muted">{{ p.result.raw_name }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+
+{% if param.watched %}
+<section class="card panel">
+  <div class="panel-head"><h2>Наблюдение</h2></div>
+  <form method="post" action="/labs/{{ param.code }}/threshold" class="body">
+    <label class="field">Резкое изменение — больше, чем на (%)
+      <input name="threshold" inputmode="decimal" value="{{ '%g' % param.change_threshold if param.change_threshold else '' }}" placeholder="{{ '%g' % default_change }} (по умолчанию)"></label>
+    <p class="muted" style="font-size:13px">Для показателей под наблюдением сводка ещё отмечает 3 измерения подряд в сторону границы нормы.</p>
+    <div class="row"><button class="btn">Сохранить</button></div>
+  </form>
+</section>
+{% endif %}
+
+{% if chart["values"] | length >= 2 %}
+<script src="/static/chart.umd.min.js?v={{ app_version }}"></script>
+<script>
+(() => {
+  const d = {{ chart | tojson }};
+  const css = getComputedStyle(document.documentElement);
+  const fg = css.getPropertyValue("--fg").trim() || "#e5e5e5";
+  const muted = css.getPropertyValue("--muted").trim() || "#888";
+  const border = css.getPropertyValue("--border").trim() || "#333";
+  const danger = css.getPropertyValue("--danger").trim() || "#e5484d";
+  const accent = css.getPropertyValue("--accent").trim() || "#3fb950";
+  new Chart(document.getElementById("chart"), {
+    type: "line",
+    data: { labels: d.labels, datasets: [
+      { label: "норма: от", data: d.low, borderWidth: 0, pointRadius: 0, stepped: "middle", fill: false },
+      { label: "норма: до", data: d.high, borderWidth: 0, pointRadius: 0, stepped: "middle",
+        fill: "-1", backgroundColor: accent + "22" },
+      { label: "{{ param.short or param.name }}", data: d.values, borderColor: fg, borderWidth: 2, tension: 0,
+        pointRadius: 4, pointBackgroundColor: d.flags.map((f) => f ? danger : fg), pointBorderColor: d.flags.map((f) => f ? danger : fg) },
+    ]},
+    options: { maintainAspectRatio: false, animation: false,
+      plugins: { legend: { display: false },
+        tooltip: { filter: (i) => i.datasetIndex === 2 } },
+      scales: { x: { ticks: { color: muted }, grid: { color: border } },
+                y: { ticks: { color: muted }, grid: { color: border } } } },
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

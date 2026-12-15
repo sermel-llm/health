@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Показатели{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>Показатели</h1>
+  <div class="desc">Все подтверждённые анализы по датам взятия — новые слева. Отметки ↑↓ — по норме ЕМИАС, если анализы оттуда есть, иначе по норме с бланка.</div>
+</div><span class="spacer"></span>
+  <nav class="seg" aria-label="Период">
+  {% for key, (label, _) in periods.items() %}
+    <a href="/labs?period={{ key }}" {% if key == period %}class="on"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  </nav>
+</div>
+
+{% if not m.dates %}
+<section class="card panel"><div class="empty">
+  За выбранный период подтверждённых анализов нет. <a href="/upload">Загрузить</a> или <a href="/labs?period=all">показать всё</a>.
+</div></section>
+{% else %}
+{% for group, rows in m.groups %}
+<section class="card panel">
+  <div class="panel-head"><h2>{{ group }}</h2><span class="count">{{ rows | length }}</span></div>
+  <div class="matrix-wrap">
+  <table class="matrix">
+    <tr><th class="name">Показатель</th>
+      {% for d in m.dates %}<th class="r mono">{{ d | short_date }}</th>{% endfor %}</tr>
+    {% for s, cells in rows %}
+    <tr>
+      <td class="name"><a href="/labs/{{ s.parameter.code }}">{{ s.parameter.name }}</a>
+        {% if s.parameter.watched %}<span class="text-warn" title="Под наблюдением">●</span>{% endif %}
+        <div class="sub">{{ s.parameter.short or "" }}{% if s.main_unit %} · {{ s.points[-1].result.unit }}{% endif %}</div></td>
+      {% for d in m.dates %}
+        {% set pts = cells.get(d) %}
+        {% if pts %}{% set r = pts[-1].result %}{% set f = s.flag_of(pts[-1]) %}{% set ref = s.ref_text_of(pts[-1]) %}
+        <td class="r num {{ 'flag-' ~ f if f }}" title="{{ r.raw_value }} {{ r.unit or '' }}{% if ref %} · норма {{ ref }}{% endif %}{% if pts[-1].lab %} · {{ pts[-1].lab }}{% endif %}{% if pts | length > 1 %} · разных значений за день: {{ pts | length }}{% endif %}">
+          {{ r.raw_value }}{% if f == "low" %}↓{% elif f == "high" %}↑{% endif %}{% if pts | length > 1 %}<sup>{{ pts | length }}</sup>{% endif %}</td>
+        {% else %}<td class="r muted">·</td>{% endif %}
+      {% endfor %}
+    </tr>
+    {% endfor %}
+  </table>
+  </div>
+</section>
+{% endfor %}
+{% endif %}
+{% endblock %}

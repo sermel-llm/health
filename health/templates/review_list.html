@@ -17,7 +17,9 @@
 
 <section class="card panel">
   <div class="panel-head"><h2>Ждут действий</h2><span class="count">{{ docs | length }}</span>
-    {% if busy %}<span class="spacer"></span><span class="muted" style="font-size:13px">распознаю… страница обновится сама</span>{% endif %}</div>
+    <span class="spacer"></span>
+    {% if busy %}<span class="muted" style="font-size:13px">распознаю… страница обновится сама</span>
+    {% elif docs %}<form method="post" action="/review/retry-all"><button class="btn sm" title="После улучшения распознавания: ещё раз отправить таблицы всех непроверенных документов">{{ icon("refresh-cw") }}Распознать заново все непроверенные</button></form>{% endif %}</div>
   {% if docs %}
   <table>
     <tr><th>№</th><th>Исследование</th><th>Бланк</th><th>Загружен</th><th>Состояние</th><th></th></tr>

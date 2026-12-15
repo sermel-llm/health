@@ -16,14 +16,47 @@
 </div>
 
 <section class="card panel">
-  <div class="panel-head"><h2>Требует внимания</h2></div>
-  <div class="empty">
-    {% if stats[2][1] %}
-      Загруженные анализы ждут проверки: <a href="/review">открыть проверку</a>.
-    {% else %}
-      <a href="/upload">Загрузите PDF анализов</a> из ЕМИАС или лаборатории.
-    {% endif %}
-    Динамика и отклонения от нормы появятся в 0.3.0.
-  </div>
+  <div class="panel-head"><h2>Требует внимания</h2>{% if alerts_total %}<span class="count">{{ alerts_total }}</span>{% endif %}
+    <span class="spacer"></span><a class="btn sm ghost" href="/labs">Все показатели</a></div>
+  {% if alerts %}
+  <table>
+    <tr><th>Показатель</th><th class="r">Последнее</th><th>Норма</th><th>Дата</th><th>Почему</th></tr>
+    {% for a in alerts %}{% set r = a.point.result %}{% set f = a.series.flag_of(a.point) %}
+    <tr>
+      <td><a href="/labs/{{ a.series.parameter.code }}">{{ a.series.parameter.name }}</a>
+        {% if a.series.parameter.watched %}<span class="text-warn" title="Под наблюдением">●</span>{% endif %}</td>
+      <td class="r num {{ 'text-err' if f }}">{{ r.raw_value }} {{ r.unit or "" }}{% if f == "low" %} ↓{% elif f == "high" %} ↑{% endif %}</td>
+      <td class="muted">{{ a.series.ref_text_of(a.point) or "—" }}</td>
+      <td class="mono">{{ a.point.taken_on | date }}</td>
+      <td>{% for reason in a.reasons %}<span class="badge {{ 'err' if 'нормы' in reason and 'границе' not in reason else 'warn' }}">{{ reason }}</span> {% endfor %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% if alerts_total > alerts | length %}<div class="panel-foot muted" style="font-size:13px">Показаны 20 из {{ alerts_total }}.</div>{% endif %}
+  {% elif stats[2][1] %}
+  <div class="empty">Загруженные анализы ждут проверки: <a href="/review">открыть проверку</a>.</div>
+  {% else %}
+  <div class="empty">Ничего не требует внимания. <a href="/upload">Загрузить анализы</a></div>
+  {% endif %}
 </section>
+
+{% if watched %}
+<section class="card panel">
+  <div class="panel-head"><h2>Под наблюдением</h2><span class="count">{{ watched | length }}</span></div>
+  <table>
+    <tr><th>Показатель</th><th class="r">Последнее</th><th>Норма</th><th>Дата</th><th>Последние значения</th></tr>
+    {% for s in watched %}{% set last = s.latest %}
+    <tr>
+      <td><a href="/labs/{{ s.parameter.code }}">{{ s.parameter.name }}</a></td>
+      {% if last %}{% set f = s.flag_of(last) %}
+      <td class="r num {{ 'text-err' if f }}">{{ last.result.raw_value }} {{ last.result.unit or "" }}{% if f == "low" %} ↓{% elif f == "high" %} ↑{% endif %}</td>
+      <td class="muted">{{ s.ref_text_of(last) or "—" }}</td>
+      <td class="mono">{{ last.taken_on | date }}</td>
+      <td class="num muted">{% for p in s.points[-6:] %}{% set pf = s.flag_of(p) %}<span class="{{ 'text-err' if pf }}">{{ p.result.raw_value }}</span>{% if not loop.last %} → {% endif %}{% endfor %}</td>
+      {% else %}<td colspan="4" class="muted">значений пока нет</td>{% endif %}
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
 {% endblock %}

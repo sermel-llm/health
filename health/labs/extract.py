@@ -62,6 +62,64 @@ def pdf_pages(data: bytes) -> list[str]:
         return [page.extract_text() or "" for page in pdf.pages]
 
 
+# Слова в пределах стольких пунктов по вертикали — одна строка; по горизонтали — допуск столбца
+LINE_TOLERANCE = 3.0
+COLUMN_TOLERANCE = 8.0
+
+
+def column_lines(words: list[dict]) -> list[str]:
+    """Строки страницы; после заголовка таблицы — ячейки через « | » по столбцам заголовка.
+
+    Без этого пустой столбец пропадает: «ВИЧ… отрицат. отрицательно» — и норма выглядит
+    как единица измерения. С ним: «ВИЧ… | отрицат. | | отрицательно | …».
+    """
+    lines: list[list[dict]] = []
+    for w in sorted(words, key=lambda w: (round(w["top"]), w["x0"])):
+        if lines and abs(lines[-1][0]["top"] - w["top"]) <= LINE_TOLERANCE:
+            lines[-1].append(w)
+        else:
+            lines.append([w])
+    out: list[str] = []
+    columns: list[float] | None = None
+    for line in lines:
+        line.sort(key=lambda w: w["x0"])
+        text = " ".join(w["text"] for w in line)
+        if columns is None and GENERIC_HEADER.match(text):
+            columns = []
+            prev_end = None
+            for w in line:
+                if prev_end is None or w["x0"] - prev_end > 6:
+                    columns.append(w["x0"])
+                prev_end = w["x1"]
+            out.append(" | ".join(_cells(line, columns)))
+            continue
+        if columns is None:
+            out.append(text)
+        else:
+            out.append(" | ".join(_cells(line, columns)).rstrip(" |"))
+    return out
+
+
+def _cells(line: list[dict], columns: list[float]) -> list[str]:
+    cells: list[list[str]] = [[] for _ in columns]
+    for w in line:
+        index = 0
+        for i, start in enumerate(columns):
+            if w["x0"] + COLUMN_TOLERANCE >= start:
+                index = i
+        cells[index].append(w["text"])
+    return [" ".join(c) for c in cells]
+
+
+def pdf_column_pages(data: bytes) -> list[str]:
+    """Текст страниц со столбцами таблицы (для незнакомых бланков и Инвитро)."""
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        return [
+            "\n".join(column_lines(page.extract_words(keep_blank_chars=False)))
+            for page in pdf.pages
+        ]
+
+
 def page_count(data: bytes) -> int:
     import pypdfium2 as pdfium
 
@@ -101,6 +159,8 @@ def detect(pages: list[str]) -> str:
         return "emias"
     if re.search(r"Заказ:\s*[A-Z]{2,4}\d+", first) and "Штрихкод:" in first:
         return "intermedicum"
+    if "invitro" in first.lower() or "инвитро" in first.lower():
+        return "invitro"
     return "unknown"
 
 
@@ -108,7 +168,8 @@ def _table(lines: list[str], start: int, header: re.Pattern) -> list[str]:
     """Строки от заголовка (включительно) до первой служебной; повторные заголовки — один раз."""
     out = [lines[start]]
     for line in lines[start + 1 :]:
-        if STOP.match(line):
+        # Строка с ячейками может начинаться с пустой: « | | значения»
+        if STOP.match(line.lstrip(" |")):
             break
         if header.match(line):
             continue
@@ -155,7 +216,10 @@ def _intermedicum(pages: list[str]) -> list[Section]:
     return sections
 
 
-def _generic(pages: list[str]) -> list[Section]:
+GENERIC_TITLE = "Исследование"
+
+
+def _generic(pages: list[str], lab: str | None = None) -> list[Section]:
     sections = []
     for page in pages:
         lines = _lines(page)
@@ -168,7 +232,7 @@ def _generic(pages: list[str]) -> list[Section]:
                     page,
                 )
                 sections.append(
-                    Section("Исследование", taken, None, _table(lines, i, GENERIC_HEADER))
+                    Section(GENERIC_TITLE, taken, lab, _table(lines, i, GENERIC_HEADER))
                 )
                 break
     return sections
@@ -181,6 +245,8 @@ def extract(pages: list[str]) -> Extracted:
         sections = _emias(pages)
     elif template == "intermedicum":
         sections = _intermedicum(pages)
+    elif template == "invitro":
+        sections = _generic(pages, "Инвитро")
     elif template == "unknown":
         sections = _generic(pages)
     else:

@@ -25,7 +25,10 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 
-# Редакторы и система
+# Редакторы и система (временные файлы nano/vim при открытом .env — не в репозиторий)
+*.swp
+*.swo
+*~
 .vscode/
 .idea/
 .DS_Store

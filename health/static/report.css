@@ -42,13 +42,25 @@ body.report-page { background: var(--bg); padding: 16px; }
   .sparks { grid-template-columns: 1fr; }
 }
 
-@page { size: A4; margin: 12mm 10mm; }
+@page { size: A4 portrait; margin: 14mm 12mm 14mm 14mm; }
 @media print {
-  body.report-page { background: #fff; padding: 0; }
+  /* Бумажный документ: читаемые размеры в пунктах, несколько листов, шапка таблицы на каждом */
+  html, body.report-page { background: #fff !important; padding: 0; margin: 0; }
   .report-tools { display: none; }
-  .report { max-width: none; padding: 0; border-radius: 0; }
+  .report { max-width: none; padding: 0; border-radius: 0; font-size: 11pt; line-height: 1.35; color: #000;
+            --rep-line: #9ca3af; --rep-muted: #374151; --rep-bad: #000; --rep-bad-bg: #e5e7eb; --rep-band: #e5e7eb; }
+  .report h1 { font-size: 16pt; }
+  .report h2 { font-size: 13pt; margin: 8mm 0 2mm; break-after: avoid; page-break-after: avoid; }
+  .report-head .meta { font-size: 11pt; color: #000; }
   .report-table-wrap { overflow: visible; }
-  .report-table { font-size: 10px; }
-  .report h2 { break-after: avoid; }
+  .report-table { font-size: 10pt; }
+  .report-table th, .report-table td { padding: 1.4mm 2mm; color: #000; }
+  .report-table td.unit, .report-table td.ref { color: #374151; }
+  .report-table td.bad { font-weight: 700; }
+  .report-table thead { display: table-header-group; }
+  .report-table tr { break-inside: avoid; page-break-inside: avoid; }
+  .spark-card figcaption { font-size: 10pt; }
+  .spark .line { stroke: #000; }
+  .report-foot { font-size: 9pt; color: #374151; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

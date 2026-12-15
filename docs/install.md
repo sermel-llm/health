@@ -59,7 +59,7 @@ docker compose run --rm --no-deps app health files-key       # → HEALTH_FILES_
 age-keygen -o health-backup-key.txt
 ```
 
-Строку `Public key: age1…` впишите в `HEALTH_BACKUP_AGE_RECIPIENT`. Сам файл `health-backup-key.txt` храните вне сервера (менеджер паролей, флешка): без него копию не расшифровать, а с ним — расшифрует любой.
+Нужен **классический** ключ: `Public key: age1…` — 62 символа. Если `age-keygen` выдал длинный ключ `age1pq…` (так делают age 1.3+), создайте ключ `age-keygen` из age v1.2.1. Строку `Public key: age1…` впишите в `HEALTH_BACKUP_AGE_RECIPIENT`. Сам файл `health-backup-key.txt` храните вне сервера (менеджер паролей, флешка): без него копию не расшифровать, а с ним — расшифрует любой.
 
 Отправка копий в приватный GitHub-репозиторий — как в price-tracker: deploy key с правом записи в `data/.ssh/backup_key`, `HEALTH_BACKUP_SSH_KEY=/data/.ssh/backup_key`. Без шифрования копии никуда не отправляются.
 

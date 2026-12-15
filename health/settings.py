@@ -25,6 +25,17 @@ class Settings(BaseSettings):
     # Cookie только по HTTPS. false — только для локальной разработки по http
     cookie_secure: bool = True
 
+    # Ночной бэкап базы и другие задачи по расписанию (в тестах выключено)
+    scheduler_enabled: bool = True
+    # Бэкап: публичный ключ age (age1...) — копии шифруются; без него — не шифруются
+    # и никуда не отправляются
+    backup_age_recipient: str | None = None
+    # Приватный git-репозиторий для зашифрованных копий и SSH-ключ с правом записи
+    backup_git_remote: str | None = None
+    backup_ssh_key: Path | None = None
+    backup_keep: int = 14
+    backup_time: str = "03:30"
+
     # Ключ шифрования файлов (health files-key). Не задан — создаётся data/files.key
     files_key: SecretStr | None = None
     # Ваши ФИО через запятую (все варианты написания, латиницей тоже): если такое слово
@@ -41,7 +52,15 @@ class Settings(BaseSettings):
     # Распознавать загруженное сразу в фоне (в тестах выключено)
     worker_enabled: bool = True
 
-    @field_validator("password_hash", "secret_key", "files_key", mode="before")
+    @field_validator(
+        "password_hash",
+        "secret_key",
+        "files_key",
+        "backup_age_recipient",
+        "backup_git_remote",
+        "backup_ssh_key",
+        mode="before",
+    )
     @classmethod
     def _empty_is_unset(cls, value):
         # Пустая строка из .env.example означает «не задано», а не пустой пароль
@@ -54,6 +73,10 @@ class Settings(BaseSettings):
     @property
     def data_dir(self) -> Path:
         return self.database_path.parent
+
+    @property
+    def backup_dir(self) -> Path:
+        return self.data_dir / "backups"
 
     @property
     def database_url(self) -> str:

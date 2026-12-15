@@ -31,6 +31,9 @@ def isolated(tmp_path, monkeypatch):
     # Настоящий Claude и фоновая очередь в тестах не работают; ФИО для проверки — выдуманные
     monkeypatch.setenv("HEALTH_LLM", "off")
     monkeypatch.setenv("HEALTH_WORKER_ENABLED", "false")
+    monkeypatch.setenv("HEALTH_SCHEDULER_ENABLED", "false")
+    for name in ("BACKUP_AGE_RECIPIENT", "BACKUP_GIT_REMOTE", "BACKUP_SSH_KEY"):
+        monkeypatch.setenv(f"HEALTH_{name}", "")
     monkeypatch.setenv("HEALTH_OWNER_NAMES", "Иванов Пётр Сидорович, Ivanov Petr")
     monkeypatch.setenv("HEALTH_FILES_KEY", "")
     get_settings.cache_clear()

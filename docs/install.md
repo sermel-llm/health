@@ -1,0 +1,75 @@
+# Установка
+
+Инструкция для сервера, где уже работает инфраструктура [perkd](https://github.com/sermel-llm/perkd) (Caddy с HTTPS, сеть `web`). Подготовка сервера с нуля (пользователь, SSH-ключи, брандмауэр, Docker) — в [price-tracker/docs/install.md](https://github.com/sermel-llm/price-tracker/blob/main/docs/install.md), шаги 1–3.
+
+Что получится: `https://health.<ваш домен>` со входом по паролю, распознаванием анализов через Claude и ночными зашифрованными копиями базы.
+
+> **Медицинские данные.** Секреты и личные данные (пароль, токены, ключи, ваши ФИО для проверки) вводятся только в `.env` на сервере. Не отправляйте их в чаты, issues и коммиты.
+
+## 1. DNS
+
+У регистратора создайте **A-запись** `health` → IP сервера. Проверка: `dig +short health.example.com`.
+
+## 2. Caddy
+
+В `~/perkd/.env` добавьте `HEALTH_DOMAIN=health.example.com`, а в `~/perkd/Caddyfile` — блок:
+
+```caddy
+{$HEALTH_DOMAIN} {
+	import common
+	reverse_proxy health:8000
+}
+```
+
+## 3. Модуль
+
+```bash
+cd ~ && git clone https://github.com/sermel-llm/health.git && cd health
+git checkout vX.Y.Z            # последняя версия — в CHANGELOG.md
+cp .env.example .env
+docker compose build
+```
+
+Секреты — командами внутри образа (значения выводятся только вам в терминал):
+
+```bash
+docker compose run --rm --no-deps app health hash-password   # строку целиком — в .env
+docker compose run --rm --no-deps app health secret-key      # → HEALTH_SECRET_KEY
+docker compose run --rm --no-deps app health files-key       # → HEALTH_FILES_KEY
+```
+
+Заполните в `.env`:
+
+| Переменная | Что |
+|---|---|
+| `HEALTH_ENV` | `prod` |
+| `HEALTH_PASSWORD_HASH`, `HEALTH_SECRET_KEY`, `HEALTH_FILES_KEY` | из команд выше |
+| `HEALTH_OWNER_NAMES` | ваши ФИО через запятую, все варианты написания, **в кавычках** |
+| `CLAUDE_CODE_OAUTH_TOKEN` | токен `claude setup-token` (на своём компьютере; действует год) |
+| `HEALTH_BACKUP_AGE_RECIPIENT` | публичный ключ age (шаг 4) |
+| `HEALTH_BACKUP_GIT_REMOTE`, `HEALTH_BACKUP_SSH_KEY` | необязательно: приватный репозиторий для копий (шаг 4) |
+
+## 4. Резервные копии
+
+Каждую ночь (`HEALTH_BACKUP_TIME`, по умолчанию 03:30) база копируется в `data/backups/` и шифруется ключом age. В копию идёт только база: в ней нет ФИО, только показатели.
+
+Ключ age создайте **на своём компьютере**, не на сервере:
+
+```bash
+age-keygen -o health-backup-key.txt
+```
+
+Строку `Public key: age1…` впишите в `HEALTH_BACKUP_AGE_RECIPIENT`. Сам файл `health-backup-key.txt` храните вне сервера (менеджер паролей, флешка): без него копию не расшифровать, а с ним — расшифрует любой.
+
+Отправка копий в приватный GitHub-репозиторий — как в price-tracker: deploy key с правом записи в `data/.ssh/backup_key`, `HEALTH_BACKUP_SSH_KEY=/data/.ssh/backup_key`. Без шифрования копии никуда не отправляются.
+
+## 5. Запуск и проверка
+
+```bash
+docker compose up -d
+docker compose logs -f app       # миграции и «Application startup complete», Ctrl+C
+cd ~/perkd && docker compose restart caddy
+curl -s https://health.example.com/health    # {"status":"ok","version":"…"}
+```
+
+Откройте сайт, войдите, в «Настройках» проверьте: Claude «готов», ФИО «заданы», шифрование age «да». Нажмите «Сделать копию сейчас».

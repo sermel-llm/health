@@ -1,5 +1,6 @@
 """Веб-приложение perkd/health."""
 
+import json
 import logging
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
@@ -16,7 +17,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, selectinload
 from starlette.middleware.sessions import SessionMiddleware
 
-from health import __version__, auth, storage
+from health import __version__, auth, backup, export_io, scheduler, storage
 from health.db import SessionLocal
 from health.labs import dictionary, pipeline
 from health.labs import report as labreport
@@ -42,7 +43,9 @@ async def lifespan(_app: FastAPI):
         dictionary.rematch_auto(session)
         pipeline.requeue_stuck(session)
     start_queue()
+    scheduler.start()
     yield
+    scheduler.shutdown()
 
 
 app = FastAPI(title="perkd/health", lifespan=lifespan)
@@ -460,8 +463,48 @@ def settings_page(request: Request, session: SessionDep):
         "llm_limit": settings.llm_daily_limit,
         "owner_names_set": bool(settings.owner_name_list),
         "files_key_env": settings.files_key is not None,
+        "backup_status": backup.read_status(settings),
+        "next_backup": scheduler.next_backup(),
+        "backup_encrypted": bool(settings.backup_age_recipient),
+        "backup_git": bool(settings.backup_git_remote),
+        "backup_time": settings.backup_time,
+        "message": request.query_params.get("msg"),
     }
     return templates.TemplateResponse(request, "settings.html", context)
+
+
+@app.post("/settings/backup-now")
+def backup_now():
+    path = backup.run_backup_logged()
+    msg = f"Копия сделана: {path.name}" if path else "Копия не сделана — причина ниже"
+    return RedirectResponse(f"/settings?msg={msg}", 303)
+
+
+@app.get("/settings/export")
+def export_download(session: SessionDep):
+    data = export_io.export_all(session)
+    stamp = utcnow().strftime("%Y%m%d")
+    return Response(
+        json.dumps(data, ensure_ascii=False, indent=1),
+        media_type="application/json",
+        headers={
+            "Content-Disposition": f'attachment; filename="health-export-{stamp}.json"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@app.post("/settings/import")
+async def import_upload(session: SessionDep, file: UploadFile):
+    try:
+        data = json.loads(await file.read())
+        added, skipped = export_io.import_all(session, data)
+        msg = f"Импорт: добавлено документов {added}, уже были {skipped}"
+    except (ValueError, KeyError, TypeError):
+        msg = "Импорт не выполнен: файл повреждён или не JSON"
+    except export_io.ImportError_ as e:
+        msg = f"Импорт не выполнен: {e}"
+    return RedirectResponse(f"/settings?msg={msg}", 303)
 
 
 def safe_next(target: str) -> str:

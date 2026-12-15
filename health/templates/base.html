@@ -16,6 +16,9 @@
     {% set path = request.url.path %}
     <nav class="tabs">
       <a href="/" {% if path == "/" %}class="on"{% endif %}>Сводка</a>
+      <a href="/upload" {% if path == "/upload" %}class="on"{% endif %}>Загрузка</a>
+      {% set rc = review_count(request) %}
+      <a href="/review" {% if path.startswith("/review") %}class="on"{% endif %}>Проверка{% if rc %} <span class="badge warn">{{ rc }}</span>{% endif %}</a>
       <a href="/settings" {% if path == "/settings" %}class="on"{% endif %}>Настройки</a>
     </nav>
     <span class="spacer"></span>

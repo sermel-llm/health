@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Проверка №{{ doc.id }}{% endblock %}
+{% block content %}
+{% set label, kind = status_labels[doc.status] %}
+<div class="page-head"><div>
+  <h1>{{ doc.title or "Документ №" ~ doc.id }}</h1>
+  <div class="desc">{{ template_labels.get(doc.template, "—") if doc.template else "—" }} · загружен {{ doc.uploaded_at | date }}
+    · <span class="badge {{ kind }}">{{ label }}</span></div>
+</div></div>
+
+{% if doc.problem %}<div class="notice {{ 'err' if doc.status.value in ('blocked', 'error') else 'warn' }}">{{ icon("triangle-alert") }}<span>{{ doc.problem }}</span></div>{% endif %}
+
+<div class="review-grid">
+  <section class="card panel">
+    <div class="panel-head"><h2>Оригинал</h2></div>
+    {% if doc.has_file %}
+      <iframe class="pdf" src="/review/{{ doc.id }}/file" title="Оригинал документа"></iframe>
+    {% else %}
+      <div class="empty">Оригинал удалён после проверки. Источник — ЕМИАС или письмо лаборатории.</div>
+    {% endif %}
+  </section>
+
+  <section class="card panel">
+    <div class="panel-head"><h2>Распознано</h2></div>
+    {% if doc.panels %}
+    <form method="post" action="/review/{{ doc.id }}/confirm" id="confirm-form">
+      <input type="hidden" name="next_id" value="{{ next_id or '' }}">
+      {% for panel in doc.panels %}
+      <div class="panel-sub"><strong>{{ panel.title }}</strong>
+        <span class="muted">· взят {{ panel.taken_on | date }}{% if panel.lab %} · {{ panel.lab }}{% endif %}</span></div>
+      <table class="results">
+        <tr><th>Показатель</th><th>Результат</th><th>Ед.</th><th>Норма</th><th title="Не сохранять строку">✕</th></tr>
+        {% for r in panel.results %}
+        {% set k = "r" ~ r.id %}
+        <tr class="{{ 'flag-' ~ r.flag if r.flag }}">
+          <td>
+            {% if doc.status.value == "review" %}<input name="{{ k }}_name" value="{{ r.raw_name }}" aria-label="Показатель">{% else %}{{ r.raw_name }}{% endif %}
+            <div class="sub">{% if r.parameter %}{{ r.parameter.short or r.parameter.name }} · {{ r.parameter.group }}{% else %}<span class="text-warn">новый показатель</span>{% endif %}</div>
+          </td>
+          <td>{% if doc.status.value == "review" %}<input name="{{ k }}_value" value="{{ r.raw_value }}" class="num" aria-label="Результат">{% else %}{{ r.raw_value }}{% endif %}
+            {% if r.flag == "low" %}<span class="text-err">↓</span>{% elif r.flag == "high" %}<span class="text-err">↑</span>{% endif %}</td>
+          <td>{% if doc.status.value == "review" %}<input name="{{ k }}_unit" value="{{ r.unit or '' }}" aria-label="Единица">{% else %}{{ r.unit or "" }}{% endif %}</td>
+          <td>{% if doc.status.value == "review" %}<input name="{{ k }}_ref" value="{{ r.ref_text or '' }}" aria-label="Норма">{% else %}{{ r.ref_text or "" }}{% endif %}</td>
+          <td>{% if doc.status.value == "review" %}<input type="checkbox" name="{{ k }}_drop" value="1" aria-label="Не сохранять">{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </table>
+      {% endfor %}
+    </form>
+    {% else %}
+      <div class="empty">Нет распознанных строк.</div>
+    {% endif %}
+    <div class="panel-foot row">
+      {% if doc.status.value == "review" %}
+        <button class="btn primary" form="confirm-form">{{ icon("check") }}Всё верно{% if next_id %} — следующий{% endif %}</button>
+      {% endif %}
+      {% if doc.has_file and doc.status.value in ("review", "error", "blocked") %}
+        <form method="post" action="/review/{{ doc.id }}/retry"><button class="btn">{{ icon("refresh-cw") }}Распознать заново</button></form>
+      {% endif %}
+      <span class="spacer"></span>
+      {% if doc.status.value != "confirmed" %}
+      <form method="post" action="/review/{{ doc.id }}/discard"><button class="btn danger">{{ icon("x") }}Удалить документ</button></form>
+      {% endif %}
+    </div>
+    {% if doc.sent_text %}
+    <details class="sent"><summary>Что ушло в Claude</summary><pre>{{ doc.sent_text }}</pre></details>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

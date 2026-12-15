@@ -14,6 +14,7 @@ def isolated(tmp_path, monkeypatch):
     """Каждый тест — со своей базой после миграций: настоящая data/health.db тестам недоступна."""
     from alembic import command
     from alembic.config import Config
+    from fastapi import Request
     from sqlalchemy.orm import sessionmaker
 
     from health.app import app, get_session
@@ -24,17 +25,30 @@ def isolated(tmp_path, monkeypatch):
     # Вход выключен по умолчанию (dev без пароля); тесты входа включают его сами
     monkeypatch.setenv("HEALTH_ENV", "dev")
     monkeypatch.setenv("HEALTH_AUTH", "internal")
-    monkeypatch.delenv("HEALTH_PASSWORD_HASH", raising=False)
+    # Пустые значения, а не delenv: иначе настройки прочитают .env разработчика
+    monkeypatch.setenv("HEALTH_PASSWORD_HASH", "")
+    monkeypatch.setenv("HEALTH_SECRET_KEY", "")
+    # Настоящий Claude и фоновая очередь в тестах не работают; ФИО для проверки — выдуманные
+    monkeypatch.setenv("HEALTH_LLM", "off")
+    monkeypatch.setenv("HEALTH_WORKER_ENABLED", "false")
+    monkeypatch.setenv("HEALTH_OWNER_NAMES", "Иванов Пётр Сидорович, Ivanov Petr")
+    monkeypatch.setenv("HEALTH_FILES_KEY", "")
     get_settings.cache_clear()
 
     command.upgrade(Config("alembic.ini"), "head")
     TestSession = sessionmaker(bind=make_engine(f"sqlite:///{path}"), expire_on_commit=False)
 
-    def override():
+    from health.labs.dictionary import sync_dictionary
+
+    with TestSession() as session:
+        sync_dictionary(session)
+
+    def override(request: Request):
         with TestSession() as session:
+            request.state.db = session
             yield session
 
     app.dependency_overrides[get_session] = override
-    yield
+    yield TestSession
     app.dependency_overrides.clear()
     get_settings.cache_clear()

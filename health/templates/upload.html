@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Загрузка{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>Загрузка анализов</h1>
+  <div class="desc">PDF из ЕМИАС или лаборатории — можно сразу пачкой</div>
+</div></div>
+
+<section class="card panel">
+  <form method="post" action="/upload" enctype="multipart/form-data" class="body">
+    <label class="field">Файлы PDF
+      <input type="file" name="files" accept="application/pdf,.pdf" multiple required></label>
+    <div class="row"><button class="btn primary">{{ icon("upload") }}Загрузить</button></div>
+    <p class="muted" style="font-size:13px">
+      Что уйдёт за пределы сервера: только таблица результатов (показатель, значение, единица, норма)
+      — для распознавания в Claude. Шапка бланка с ФИО, датой рождения, полисом, паспортом и адресом
+      не отправляется никогда; если что-то похожее найдётся в самой таблице, документ не будет
+      отправлен вовсе. Оригинал хранится зашифрованным только до вашей проверки.
+    </p>
+  </form>
+</section>
+
+{% if report %}
+<section class="card panel">
+  <div class="panel-head"><h2>Результат</h2><span class="spacer"></span>
+    <a class="btn sm" href="/review">Перейти к проверке</a></div>
+  <table>
+    {% for name, kind, message, doc_id in report %}
+    <tr><td>{{ name }}</td><td><span class="badge {{ kind }}">{{ message }}</span></td>
+      <td class="r">{% if doc_id %}<a href="/review/{{ doc_id }}">открыть</a>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+{% endblock %}

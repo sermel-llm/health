@@ -35,6 +35,28 @@ class Group:
     rows: list[Row]
     dates: list[date]
 
+    def widths(self, dates: list[date]) -> tuple[float, float, float]:
+        """Ширины «Ед.», «Норма» и одной даты в % листа — по самому длинному слову в колонке:
+        числа — узко, «Отрицательно», «количество/мкл» — шире, остальное — названию."""
+
+        def longest(texts) -> int:
+            return max((len(w) for t in texts if t for w in t.split()), default=1)
+
+        def pct(chars: int, low: float, high: float) -> float:
+            return max(low, min(chars * 1.2 + 2.5, high))
+
+        units = [r.series.latest.result.unit for r in self.rows]
+        refs = [r.series.ref_text_of(r.series.latest) for r in self.rows]
+        values = [r.cells[d].result.raw_value for r in self.rows for d in dates if d in r.cells]
+        unit_w = pct(longest(units), 6, 18)
+        ref_w = pct(longest(refs), 9, 18)
+        # Названию показателя — не меньше 24 %: оно переносится по словам
+        date_w = min(pct(longest(values), 8, 18), (76 - unit_w - ref_w) / len(dates))
+        return unit_w, ref_w, date_w
+
+    def date_width(self, dates: list[date]) -> float:
+        return self.widths(dates)[2]
+
     @property
     def date_chunks(self) -> list[list[date]]:
         return [

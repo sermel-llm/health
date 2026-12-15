@@ -111,3 +111,16 @@ def test_unchecked_watched_means_no_special_treatment(isolated):
         "/report/view", params={"start": "2026-01-01", "end": "2026-03-01", "groups": "ОАК"}
     )
     assert "Динамика показателей под наблюдением" not in page.text
+
+
+def test_date_width_follows_longest_value(isolated):
+    with isolated() as s:
+        add(s, "U_NIT", date(2026, 1, 1), "Отрицательно", ref="Отрицательно", unit=None)
+        add(s, "U_PH", date(2026, 1, 1), "6,0", ref="5 - 7", unit=None)
+        add(s, "WBC", date(2026, 1, 1), "5,0")
+        rep = report.build(s, date(2026, 1, 1), date(2026, 1, 2), ["ОАК", "ОАМ"])
+        oak, oam = rep.groups
+        assert oak.date_width(oak.dates) == 8.0  # числа — узко
+        assert oam.date_width(oam.dates) >= 14  # «Отрицательно» — шире
+        unit_w, ref_w, _ = oam.widths(oam.dates)
+        assert ref_w >= 14  # норма «Отрицательно» целиком

@@ -34,8 +34,8 @@
       <div class="report-table-wrap">
       <table class="report-table">
         {# Ширины по числу дат: даты не шире нужного, остальное — названию #}
-        {% set date_w = [11, 46 / (dates | length)] | min %}
-        <colgroup><col><col style="width:11%"><col style="width:13%">{% for d in dates %}<col style="width:{{ '%.2f' % date_w }}%">{% endfor %}</colgroup>
+        {% set unit_w, ref_w, date_w = g.widths(dates) %}
+        <colgroup><col><col style="width:{{ '%.2f' % unit_w }}%"><col style="width:{{ '%.2f' % ref_w }}%">{% for d in dates %}<col style="width:{{ '%.2f' % date_w }}%">{% endfor %}</colgroup>
         <thead><tr><th class="name">Показатель</th><th class="unit">Ед.</th><th class="ref">Норма</th>
           {% for d in dates %}<th class="r">{{ d | short_date }}</th>{% endfor %}</tr></thead>
         <tbody>

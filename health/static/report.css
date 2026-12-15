@@ -22,7 +22,7 @@ body.report-page { background: var(--bg); padding: 16px; }
 .report-table th.r { white-space: nowrap; overflow-wrap: normal; }
 .report-table td.unit, .report-table td.ref { color: var(--rep-muted); }
 .report-table td.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; overflow-wrap: normal; }
-.report-table td.unit { overflow-wrap: normal; word-break: normal; hyphens: manual; }
+.report-table td.unit, .report-table td.ref { overflow-wrap: break-word; }
 .report-table td.r.text { white-space: normal; }
 .report-table td.bad { color: var(--rep-bad); background: var(--rep-bad-bg); font-weight: 600; }
 .report-table td.empty { color: #c4c4c8; }

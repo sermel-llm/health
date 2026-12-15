@@ -12,12 +12,19 @@ body.report-page { background: var(--bg); padding: 16px; }
 .report-head .meta { color: #333; margin-top: 2px; }
 .report-head .blank { display: inline-block; min-width: 70mm; border-bottom: 1px solid #999; }
 .report-table-wrap { overflow-x: auto; margin-bottom: 8px; }
-.report-table { width: 100%; border-collapse: collapse; font-size: 11px; }
-.report-table th, .report-table td { border: 1px solid var(--rep-line); padding: 3px 5px; color: #111; background: #fff; }
-.report-table th { font-weight: 600; background: #f4f4f5; white-space: nowrap; }
-.report-table td.name { min-width: 46mm; }
-.report-table td.unit, .report-table td.ref { white-space: nowrap; color: var(--rep-muted); }
-.report-table td.r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Таблица всегда по ширине листа: длинные названия, нормы и текстовые результаты переносятся */
+.report-table { width: 100%; border-collapse: collapse; font-size: 11px; table-layout: fixed; }
+.report-table col.c-name { width: 30%; }
+.report-table col.c-unit { width: 9%; }
+.report-table col.c-ref { width: 17%; }
+.report-table th, .report-table td {
+  border: 1px solid var(--rep-line); padding: 3px 5px; color: #111; background: #fff;
+  overflow-wrap: anywhere; hyphens: auto; vertical-align: top;
+}
+.report-table th { font-weight: 600; background: #f4f4f5; }
+.report-table th.r { white-space: nowrap; overflow-wrap: normal; }
+.report-table td.unit, .report-table td.ref { color: var(--rep-muted); }
+.report-table td.r { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .report-table td.bad { color: var(--rep-bad); background: var(--rep-bad-bg); font-weight: 600; }
 .report-table td.empty { color: #c4c4c8; }
 .sparks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -44,6 +51,7 @@ body.report-page { background: var(--bg); padding: 16px; }
   .report-tools { display: none; }
   .report { max-width: none; padding: 0; border-radius: 0; }
   .report-table-wrap { overflow: visible; }
+  .report-table { font-size: 10px; }
   .report h2 { break-after: avoid; }
   * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }

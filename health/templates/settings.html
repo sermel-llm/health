@@ -1,11 +1,41 @@
 {% extends "base.html" %}
-{% block title %}Настройки{% endblock %}
+{% block title %}Настройки
+<section class="card panel">
+  <div class="panel-head"><h2>Резервные копии</h2></div>
+  <table class="kv">
+    <tr><th>Последняя копия</th><td>{% if backup_status %}{% if backup_status.ok %}<span class="badge ok">{{ backup_status.at | date }}</span> <span class="mono muted">{{ backup_status.file }}</span>{% else %}<span class="badge err">не сделана {{ backup_status.at | date }}</span> {{ backup_status.error }}{% endif %}{% else %}ещё не было{% endif %}</td></tr>
+    <tr><th>Следующая</th><td>{{ next_backup.strftime("%d.%m.%Y %H:%M") if next_backup else "расписание выключено" }} (каждую ночь в {{ backup_time }})</td></tr>
+    <tr><th>Шифрование age</th><td>{{ "да" if backup_encrypted else "нет — копии остаются только на сервере" }}</td></tr>
+    <tr><th>Приватный git</th><td>{{ "да" if backup_git else "нет" }}</td></tr>
+  </table>
+  <div class="panel-foot row">
+    <form method="post" action="/settings/backup-now"><button class="btn">{{ icon("database") }}Сделать копию сейчас</button></form>
+  </div>
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><h2>Экспорт и импорт</h2></div>
+  <div class="body">
+    <p class="muted" style="font-size:13px">Экспорт — один файл JSON: справочник показателей с вашими отметками и все подтверждённые анализы. Для переноса на другой сервер или восстановления. Импорт ничего не удаляет: уже имеющиеся документы пропускаются.</p>
+    <div class="row">
+      <a class="btn" href="/settings/export">{{ icon("download") }}Скачать экспорт</a>
+      <form method="post" action="/settings/import" enctype="multipart/form-data" class="row">
+        <input type="file" name="file" accept="application/json,.json" required aria-label="Файл экспорта">
+        <button class="btn">{{ icon("upload") }}Импортировать</button>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}
 {% block content %}
 <div class="page-head"><div>
   <h1>Настройки</h1>
   <div class="desc">Состояние сервиса</div>
 </div></div>
 
+{% if message %}<div class="notice {{ 'err' if 'не ' in message else 'ok' }}">{{ icon("circle-check") }}<span>{{ message }}</span></div>{% endif %}
+{% if backup_key_problem %}<div class="notice err">{{ icon("triangle-alert") }}<span>{{ backup_key_problem }}</span></div>{% endif %}
+{% if env == "prod" and not backup_encrypted %}<div class="notice warn">{{ icon("triangle-alert") }}<span>Не задан HEALTH_BACKUP_AGE_RECIPIENT: копии базы не шифруются и не отправляются за пределы сервера.</span></div>{% endif %}
 {% if not owner_names_set %}<div class="notice warn">{{ icon("triangle-alert") }}<span>Не задан HEALTH_OWNER_NAMES: проверка таблиц перед отправкой не ищет ваши ФИО (остальные проверки работают).</span></div>{% endif %}
 
 <section class="card panel">
@@ -27,5 +57,32 @@
     <tr><th>Ваши ФИО для проверки</th><td>{{ "заданы" if owner_names_set else "не заданы" }}</td></tr>
     <tr><th>Ключ шифрования файлов</th><td>{{ "из .env" if files_key_env else "файл files.key рядом с базой" }}</td></tr>
   </table>
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><h2>Резервные копии</h2></div>
+  <table class="kv">
+    <tr><th>Последняя копия</th><td>{% if backup_status %}{% if backup_status.ok %}<span class="badge ok">{{ backup_status.at | date }}</span> <span class="mono muted">{{ backup_status.file }}</span>{% else %}<span class="badge err">не сделана {{ backup_status.at | date }}</span> {{ backup_status.error }}{% endif %}{% else %}ещё не было{% endif %}</td></tr>
+    <tr><th>Следующая</th><td>{{ next_backup.strftime("%d.%m.%Y %H:%M") if next_backup else "расписание выключено" }} (каждую ночь в {{ backup_time }})</td></tr>
+    <tr><th>Шифрование age</th><td>{{ "да" if backup_encrypted else "нет — копии остаются только на сервере" }}</td></tr>
+    <tr><th>Приватный git</th><td>{{ "да" if backup_git else "нет" }}</td></tr>
+  </table>
+  <div class="panel-foot row">
+    <form method="post" action="/settings/backup-now"><button class="btn">{{ icon("database") }}Сделать копию сейчас</button></form>
+  </div>
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><h2>Экспорт и импорт</h2></div>
+  <div class="body">
+    <p class="muted" style="font-size:13px">Экспорт — один файл JSON: справочник показателей с вашими отметками и все подтверждённые анализы. Для переноса на другой сервер или восстановления. Импорт ничего не удаляет: уже имеющиеся документы пропускаются.</p>
+    <div class="row">
+      <a class="btn" href="/settings/export">{{ icon("download") }}Скачать экспорт</a>
+      <form method="post" action="/settings/import" enctype="multipart/form-data" class="row">
+        <input type="file" name="file" accept="application/json,.json" required aria-label="Файл экспорта">
+        <button class="btn">{{ icon("upload") }}Импортировать</button>
+      </form>
+    </div>
+  </div>
 </section>
 {% endblock %}

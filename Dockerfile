@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HEALTH_DATABASE_PATH=/data/health.db
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends sqlite3 curl \
+    && apt-get install -y --no-install-recommends sqlite3 curl git openssh-client \
     && rm -rf /var/lib/apt/lists/*
 
 # Claude Code — распознавание таблиц (`claude -p`) под аккаунтом пользователя.

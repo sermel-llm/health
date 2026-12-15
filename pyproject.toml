@@ -1,6 +1,6 @@
 [project]
 name = "health"
-version = "0.4.0"
+version = "1.0.0"
 description = "perkd/health: анализы, лечение и наблюдение за здоровьем на своём сервере"
 requires-python = ">=3.12"
 license = "AGPL-3.0-only"
@@ -16,6 +16,8 @@ dependencies = [
     "itsdangerous>=2.1",
     "pdfplumber>=0.11",
     "cryptography>=44",
+    "pyrage>=1.2",
+    "apscheduler>=3.10,<4",
 ]
 
 [project.scripts]

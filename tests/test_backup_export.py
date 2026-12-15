@@ -129,3 +129,15 @@ def test_export_and_import_via_web(isolated):
         follow_redirects=True,
     )
     assert "Импорт не выполнен" in bad.text
+
+
+def test_age_key_problems_reported_early(isolated, monkeypatch):
+    assert backup.recipient_problem(None) is None
+    assert backup.recipient_problem(str(x25519.Identity.generate().to_public())) is None
+    assert "постквантовый" in backup.recipient_problem("age1pq1" + "q" * 1900)
+    assert "не публичный ключ" in backup.recipient_problem("ssh-ed25519 AAAA")
+    monkeypatch.setenv("HEALTH_BACKUP_AGE_RECIPIENT", "age1pq1" + "q" * 1900)
+    get_settings.cache_clear()
+    assert "постквантовый" in TestClient(app).get("/settings").text
+    with pytest.raises(backup.BackupError, match="постквантовый"):
+        backup.run_backup()

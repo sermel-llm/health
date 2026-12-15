@@ -466,6 +466,7 @@ def settings_page(request: Request, session: SessionDep):
         "backup_status": backup.read_status(settings),
         "next_backup": scheduler.next_backup(),
         "backup_encrypted": bool(settings.backup_age_recipient),
+        "backup_key_problem": backup.recipient_problem(settings.backup_age_recipient),
         "backup_git": bool(settings.backup_git_remote),
         "backup_time": settings.backup_time,
         "message": request.query_params.get("msg"),

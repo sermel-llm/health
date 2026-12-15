@@ -34,6 +34,7 @@
 </div></div>
 
 {% if message %}<div class="notice {{ 'err' if 'не ' in message else 'ok' }}">{{ icon("circle-check") }}<span>{{ message }}</span></div>{% endif %}
+{% if backup_key_problem %}<div class="notice err">{{ icon("triangle-alert") }}<span>{{ backup_key_problem }}</span></div>{% endif %}
 {% if env == "prod" and not backup_encrypted %}<div class="notice warn">{{ icon("triangle-alert") }}<span>Не задан HEALTH_BACKUP_AGE_RECIPIENT: копии базы не шифруются и не отправляются за пределы сервера.</span></div>{% endif %}
 {% if not owner_names_set %}<div class="notice warn">{{ icon("triangle-alert") }}<span>Не задан HEALTH_OWNER_NAMES: проверка таблиц перед отправкой не ищет ваши ФИО (остальные проверки работают).</span></div>{% endif %}
 

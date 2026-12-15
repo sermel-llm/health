@@ -38,7 +38,27 @@ def snapshot(database: Path, target: Path) -> None:
         source.backup(copy)
 
 
+def recipient_problem(recipient: str | None) -> str | None:
+    """Почему ключ age не подходит (или None). Проверяется сразу, а не ночью при копии."""
+    if not recipient:
+        return None
+    key = recipient.strip()
+    if key.startswith("age1pq"):
+        return (
+            "HEALTH_BACKUP_AGE_RECIPIENT — постквантовый ключ age (age1pq…), его не поддерживает "
+            "библиотека шифрования. Нужен классический ключ age1… (62 символа)."
+        )
+    try:
+        x25519.Recipient.from_str(key)
+    except Exception:
+        return "HEALTH_BACKUP_AGE_RECIPIENT: это не публичный ключ age (age1…, 62 символа)."
+    return None
+
+
 def encrypt(data: bytes, recipient: str) -> bytes:
+    problem = recipient_problem(recipient)
+    if problem:
+        raise BackupError(problem)
     try:
         key = x25519.Recipient.from_str(recipient.strip())
     except Exception as e:  # pyrage бросает свои исключения на неверный ключ

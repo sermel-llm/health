@@ -361,6 +361,13 @@ def review_page_image(session: SessionDep, doc_id: int, n: int):
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
+@app.post("/review/retry-all")
+def review_retry_all(session: SessionDep):
+    pipeline.retry_unconfirmed(session)
+    start_queue()
+    return RedirectResponse("/review", 303)
+
+
 @app.post("/review/resume")
 def review_resume(session: SessionDep):
     pipeline.resume(session)

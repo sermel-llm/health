@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from health.labs.extract import extract, render
+from health.labs.extract import column_lines, extract, render
 from health.labs.sensitive import find
 from tests import samples
 
@@ -59,11 +59,11 @@ def test_pcr_passport_and_address_after_table_are_not_sent():
     assert_nothing_personal(text)
 
 
-def test_unknown_form_table_found_and_footer_cut():
+def test_invitro_table_found_and_footer_cut():
     ex = extract([samples.INVITRO_LIKE])
-    assert ex.template == "unknown"
+    assert ex.template == "invitro"
     [section] = ex.sections
-    assert section.taken_on == date(2026, 2, 20)
+    assert section.taken_on == date(2026, 2, 20) and section.lab == "Инвитро"
     text = render(ex.sections)
     assert "Ферритин 150" in text
     assert "Исполнитель" not in text and "Сидоров" not in text
@@ -110,3 +110,46 @@ def test_sensitive_finds(text, kind):
 )
 def test_sensitive_no_false_alarm_on_lab_rows(text):
     assert find(text, OWNER) == []
+
+
+def test_unknown_form_uses_generic_search():
+    page = samples.INVITRO_LIKE.replace("ИНВИТРО", "ЛАБОРАТОРИЯ")
+    ex = extract([page])
+    assert ex.template == "unknown" and ex.sections[0].lab is None
+
+
+def w(text, x0, top):
+    return {"text": text, "x0": x0, "x1": x0 + 6 * len(text), "top": top}
+
+
+def test_column_lines_keep_empty_unit_column():
+    # Геометрия как у бланка Инвитро: столбцы 22 / 154 / 238 / 306 / 396
+    words = [
+        w("Пациент:", 20, 100),
+        w("Иванов", 80, 100),
+        w("Исследование", 22, 189),
+        w("Результат", 154, 189),
+        w("Единицы", 238, 189),
+        w("Референсные", 306, 189),
+        w("Комментарий", 396, 189),
+        w("значения", 306, 199),
+        w("ВИЧ", 20, 214),
+        w("1/2", 42, 214),
+        w("отрицат.", 154, 215),
+        w("отрицательно", 304, 214),
+        w("HIV", 390, 214),
+        w("Ферритин", 20, 230),
+        w("150", 154, 230),
+        w("мкг/л", 238, 230),
+        w("20", 306, 230),
+        w("-", 318, 230),
+        w("250", 326, 230),
+    ]
+    lines = column_lines(words)
+    assert lines[0] == "Пациент: Иванов"  # до таблицы — обычный текст
+    assert lines[1] == "Исследование | Результат | Единицы | Референсные | Комментарий"
+    assert lines[2] == " |  |  | значения"
+    assert lines[3] == "ВИЧ 1/2 | отрицат. |  | отрицательно | HIV"
+    assert lines[4] == "Ферритин | 150 | мкг/л | 20 - 250"
+    table = extract(["\n".join(lines)]).sections[0].lines
+    assert table[0].startswith("Исследование") and "Иванов" not in "\n".join(table)

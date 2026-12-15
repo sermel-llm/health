@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from health import storage
 from health.labs import dictionary, sensitive, values
-from health.labs.extract import extract, pdf_pages, render
+from health.labs.extract import GENERIC_TITLE, detect, extract, pdf_column_pages, pdf_pages, render
 from health.labs.llm import (
     PROMPT,
     SYSTEM_PROMPT,
@@ -35,6 +35,7 @@ MAX_SIZE = 20 * 1024 * 1024
 TEMPLATE_LABELS = {
     "emias": "ЕМИАС",
     "intermedicum": "Интермедикум",
+    "invitro": "Инвитро",
     "unknown": "неизвестный бланк",
     "scan": "скан без текста",
 }
@@ -71,12 +72,19 @@ def process(session: Session, doc: Document, backend: Backend | None) -> None:
     doc.status, doc.problem = DocStatus.PROCESSING, None
     session.commit()
     try:
-        pages = pdf_pages(storage.load(doc.sha256))
+        data = storage.load(doc.sha256)
+        pages = pdf_pages(data)
     except Exception:
         log.exception("PDF %s не читается", doc.id)
         doc.status, doc.problem = DocStatus.ERROR, "PDF не читается"
         session.commit()
         return
+    if detect(pages) in ("invitro", "unknown"):
+        # Незнакомая вёрстка: восстановить столбцы таблицы по положению слов
+        try:
+            pages = pdf_column_pages(data)
+        except Exception:
+            log.warning("столбцы документа %s не восстановлены", doc.id)
     ex = extract(pages)
     doc.template = ex.template
     if not ex.has_text:
@@ -141,7 +149,11 @@ def process(session: Session, doc: Document, backend: Backend | None) -> None:
             panel.results.append(result)
             unverified += row.unverified
         if panel.results:
+            if panel.title == GENERIC_TITLE:  # у бланка нет заголовка — по первому показателю
+                panel.title = panel.results[0].raw_name[:200]
             doc.panels.append(panel)
+    if doc.panels:
+        doc.title = doc.panels[0].title
     doc.status = DocStatus.REVIEW
     if unverified:
         doc.problem = f"Строк, которых нет на бланке дословно: {unverified} — сверьте с оригиналом."
@@ -238,6 +250,20 @@ def resume(session: Session) -> int:
     docs = session.scalars(select(Document).where(Document.status == DocStatus.QUEUED)).all()
     for doc in docs:
         doc.problem = None
+    session.commit()
+    return len(docs)
+
+
+def retry_unconfirmed(session: Session) -> int:
+    """Распознать заново всё непроверенное, у чего есть оригинал (после улучшения разбора)."""
+    docs = session.scalars(
+        select(Document).where(
+            Document.status.in_([DocStatus.REVIEW, DocStatus.ERROR, DocStatus.BLOCKED]),
+            Document.has_file.is_(True),
+        )
+    ).all()
+    for doc in docs:
+        doc.status, doc.problem = DocStatus.QUEUED, None
     session.commit()
     return len(docs)
 

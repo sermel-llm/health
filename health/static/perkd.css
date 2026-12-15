@@ -474,3 +474,16 @@ details.sent pre { white-space: pre-wrap; font-family: var(--mono); font-size: 1
 .zoom { gap: 2px; } .zoom [data-zoom-label] { min-width: 44px; text-align: center; font-size: 12px; }
 .review-grid .panel:first-child { position: sticky; top: 12px; }
 table.results .name { font-size: 13px; line-height: 1.35; }
+/* Показатели: таблица «показатель × даты» */
+.matrix-wrap { overflow-x: auto; }
+table.matrix { width: max-content; min-width: 100%; }
+table.matrix th, table.matrix td { padding: 6px 10px; white-space: nowrap; }
+table.matrix .name { position: sticky; left: 0; background: var(--panel); min-width: 220px; max-width: 320px; white-space: normal; z-index: 1; }
+table.matrix .name .sub { font-size: 12px; color: var(--muted); }
+table.matrix td.flag-low, table.matrix td.flag-high, table tr.flag-low td, table tr.flag-high td { color: var(--danger); background: var(--danger-soft); }
+table.matrix sup { color: var(--muted); font-size: 10px; margin-left: 2px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg a { padding: 6px 12px; font-size: 13px; color: var(--muted); }
+.seg a.on { background: var(--subtle); color: var(--fg); }
+.seg a + a { border-left: 1px solid var(--border); }
+.chart-box { position: relative; height: 320px; padding: 12px 16px; }

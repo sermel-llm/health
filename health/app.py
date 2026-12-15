@@ -19,9 +19,10 @@ from starlette.middleware.sessions import SessionMiddleware
 from health import __version__, auth, storage
 from health.db import SessionLocal
 from health.labs import dictionary, pipeline
+from health.labs import series as labseries
 from health.labs.extract import page_count, page_png
 from health.labs.llm import calls_today, get_backend
-from health.models import DocStatus, Document, Panel, Result, utcnow
+from health.models import DocStatus, Document, Panel, Parameter, Result, utcnow
 from health.settings import get_settings
 
 BASE_DIR = Path(__file__).parent
@@ -101,6 +102,7 @@ def fmt_date(value) -> str:
 
 
 templates.env.filters["date"] = fmt_date
+templates.env.filters["short_date"] = lambda d: d.strftime("%d.%m.%y") if d else "—"
 templates.env.globals.update(
     icon=icon,
     app_version=__version__,
@@ -141,14 +143,93 @@ def index(request: Request, session: SessionDep):
             Document.status.in_([DocStatus.QUEUED, DocStatus.PROCESSING, DocStatus.REVIEW])
         )
     )
-    total = session.scalar(select(func.count(Document.id)).where(confirmed))
+    watched = session.scalar(select(func.count(Parameter.id)).where(Parameter.watched))
     stats = [
         ("Исследований за 30 дней", recent, "по дате взятия"),
         ("Вне нормы за 30 дней", out_of_range, "по референсу лаборатории"),
         ("Ждут проверки", waiting, "загружены, но не подтверждены"),
-        ("Документов в базе", total, "оригиналы удалены после проверки"),
+        ("Под наблюдением", watched, "отмеченные показатели"),
     ]
-    return templates.TemplateResponse(request, "index.html", {"stats": stats})
+    alerts = labseries.attention(session)
+    context = {"stats": stats, "alerts": alerts[:20], "alerts_total": len(alerts)}
+    return templates.TemplateResponse(request, "index.html", context)
+
+
+# --- lab-tracker: динамика ---
+
+PERIODS = {
+    "3m": ("3 месяца", 92),
+    "6m": ("6 месяцев", 183),
+    "1y": ("год", 366),
+    "all": ("всё", None),
+}
+
+
+@app.get("/labs", response_class=HTMLResponse)
+def labs_page(request: Request, session: SessionDep, period: str = "6m"):
+    period = period if period in PERIODS else "6m"
+    days = PERIODS[period][1]
+    since = (utcnow() - timedelta(days=days)).date() if days else None
+    m = labseries.matrix(session, since=since, limit=40)
+    context = {"m": m, "period": period, "periods": PERIODS}
+    return templates.TemplateResponse(request, "labs.html", context)
+
+
+def _parameter(session: Session, code: str) -> Parameter:
+    param = session.scalar(select(Parameter).where(Parameter.code == code))
+    if param is None:
+        raise HTTPException(404, "Показатель не найден")
+    return param
+
+
+@app.get("/labs/{code}", response_class=HTMLResponse)
+def parameter_page(request: Request, session: SessionDep, code: str):
+    param = _parameter(session, code)
+    s = labseries.series_for(session, param)
+    numeric = s.numeric
+    chart = {
+        "labels": [p.taken_on.strftime("%d.%m.%y") if p.taken_on else "—" for p in numeric],
+        "values": [p.value for p in numeric],
+        "low": [p.result.ref_low for p in numeric],
+        "high": [p.result.ref_high for p in numeric],
+        "flags": [p.result.flag for p in numeric],
+    }
+    vals = [p.value for p in numeric]
+    change = None
+    if len(vals) >= 2 and vals[-2]:
+        change = (vals[-1] - vals[-2]) / abs(vals[-2]) * 100
+    context = {
+        "param": param,
+        "series": s,
+        "chart": chart,
+        "reasons": labseries.reasons(s),
+        "stat_min": min(vals) if vals else None,
+        "stat_max": max(vals) if vals else None,
+        "change": change,
+        "default_change": labseries.DEFAULT_CHANGE,
+        "other_units": len(numeric) < len([p for p in s.points if p.value is not None]),
+    }
+    return templates.TemplateResponse(request, "parameter.html", context)
+
+
+@app.post("/labs/{code}/watch")
+def parameter_watch(session: SessionDep, code: str):
+    param = _parameter(session, code)
+    param.watched = not param.watched
+    session.commit()
+    return RedirectResponse(f"/labs/{code}", 303)
+
+
+@app.post("/labs/{code}/threshold")
+def parameter_threshold(session: SessionDep, code: str, threshold: Annotated[str, Form()] = ""):
+    param = _parameter(session, code)
+    try:
+        value = float(threshold.replace(",", ".")) if threshold.strip() else None
+    except ValueError:
+        value = param.change_threshold
+    param.change_threshold = value if value is None or 0 < value <= 1000 else param.change_threshold
+    session.commit()
+    return RedirectResponse(f"/labs/{code}", 303)
 
 
 # --- lab-tracker: загрузка и проверка ---

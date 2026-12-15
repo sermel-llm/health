@@ -131,6 +131,8 @@ class Parameter(Base):
     # Названия на бланках разных лабораторий (в нормализованном виде)
     synonyms: Mapped[list[str]] = mapped_column(JSON, default=list)
     watched: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Порог «резкого изменения» к прошлому значению, %; None — общий (50 %)
+    change_threshold: Mapped[float | None] = mapped_column(Float)
     # Добавлен автоматически при подтверждении (нет в стартовом справочнике)
     auto: Mapped[bool] = mapped_column(Boolean, default=False)
 

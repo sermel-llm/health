@@ -68,7 +68,7 @@ def page_count(data: bytes) -> int:
     return len(pdfium.PdfDocument(data))
 
 
-def page_png(data: bytes, index: int, scale: float = 2.0) -> bytes:
+def page_png(data: bytes, index: int, scale: float = 3.0) -> bytes:
     """Страница PDF картинкой: на экране проверки она читается лучше встроенного просмотрщика."""
     import pypdfium2 as pdfium
 

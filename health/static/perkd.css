@@ -469,7 +469,8 @@ table.results tr.flag-low td, table.results tr.flag-high td { background: var(--
 details.sent { border-top: 1px solid var(--border); padding: 10px 16px; font-size: 13px; }
 details.sent pre { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; color: var(--muted); max-height: 40vh; overflow: auto; }
 @media (max-width: 900px) { .review-grid { grid-template-columns: 1fr; } iframe.pdf { height: 60vh; } }
-.pages { display: flex; flex-direction: column; gap: 8px; padding: 8px; background: var(--subtle); border-radius: 0 0 var(--radius) var(--radius); max-height: 85vh; overflow: auto; }
-.pages img { display: block; width: 100%; height: auto; background: #fff; border-radius: 4px; cursor: zoom-in; }
+.pages { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 8px; background: var(--subtle); border-radius: 0 0 var(--radius) var(--radius); max-height: 85vh; overflow: auto; }
+.pages img { display: block; width: var(--zoom, 100%); max-width: none; height: auto; background: #fff; border-radius: 4px; cursor: zoom-in; flex: none; }
+.zoom { gap: 2px; } .zoom [data-zoom-label] { min-width: 44px; text-align: center; font-size: 12px; }
 .review-grid .panel:first-child { position: sticky; top: 12px; }
 table.results .name { font-size: 13px; line-height: 1.35; }

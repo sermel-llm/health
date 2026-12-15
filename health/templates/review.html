@@ -13,14 +13,50 @@
 <div class="review-grid">
   <section class="card panel">
     <div class="panel-head"><h2>Оригинал</h2><span class="spacer"></span>
+      {% if doc.has_file and pages %}
+      <div class="zoom row" role="group" aria-label="Масштаб">
+        <button type="button" class="btn sm ghost" data-zoom-step="-25" title="Уменьшить" aria-label="Уменьшить">−</button>
+        <span class="mono muted" data-zoom-label>100%</span>
+        <button type="button" class="btn sm ghost" data-zoom-step="25" title="Увеличить" aria-label="Увеличить">+</button>
+        <button type="button" class="btn sm ghost" data-zoom-fit>По ширине</button>
+      </div>
+      {% endif %}
       {% if doc.has_file %}<a class="btn sm ghost" href="/review/{{ doc.id }}/file" target="_blank" rel="noopener">{{ icon("external-link") }}PDF</a>{% endif %}</div>
     {% if doc.has_file and pages %}
-      <div class="pages">
+      <div class="pages" data-pages>
       {% for n in range(1, pages + 1) %}
-        <a href="/review/{{ doc.id }}/page/{{ n }}.png" target="_blank" rel="noopener" title="Открыть в полном размере">
-          <img src="/review/{{ doc.id }}/page/{{ n }}.png" alt="Страница {{ n }}" loading="lazy"></a>
+        <img src="/review/{{ doc.id }}/page/{{ n }}.png" alt="Страница {{ n }}" loading="lazy">
       {% endfor %}
       </div>
+      <script>
+      // Масштаб оригинала: 100% = по ширине колонки; при увеличении — прокрутка внутри колонки.
+      // Двойной клик по странице — увеличить вдвое в этом месте или вернуть по ширине.
+      (() => {
+        const box = document.querySelector("[data-pages]");
+        const label = document.querySelector("[data-zoom-label]");
+        let zoom = Number(localStorage.getItem("health.zoom")) || 100;
+        const apply = (value, focus) => {
+          const before = { w: box.scrollWidth, h: box.scrollHeight };
+          zoom = Math.min(400, Math.max(50, value));
+          box.style.setProperty("--zoom", zoom + "%");
+          label.textContent = zoom + "%";
+          localStorage.setItem("health.zoom", zoom);
+          if (focus) {
+            box.scrollLeft = focus.x * box.scrollWidth / before.w - focus.cx;
+            box.scrollTop = focus.y * box.scrollHeight / before.h - focus.cy;
+          }
+        };
+        document.querySelectorAll("[data-zoom-step]").forEach((b) =>
+          b.addEventListener("click", () => apply(zoom + Number(b.dataset.zoomStep))));
+        document.querySelector("[data-zoom-fit]").addEventListener("click", () => apply(100));
+        box.addEventListener("dblclick", (e) => {
+          const r = box.getBoundingClientRect();
+          const cx = e.clientX - r.left, cy = e.clientY - r.top;
+          apply(zoom > 100 ? 100 : 200, { x: box.scrollLeft + cx, y: box.scrollTop + cy, cx, cy });
+        });
+        apply(zoom);
+      })();
+      </script>
     {% elif doc.has_file %}
       <iframe class="pdf" src="/review/{{ doc.id }}/file" title="Оригинал документа"></iframe>
     {% else %}

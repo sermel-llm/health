@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     # (вход: claude setup-token → CLAUDE_CODE_OAUTH_TOKEN); off — не использовать
     llm: Literal["off", "claude-cli"] = "claude-cli"
     llm_command: str = "claude"
-    llm_model: str = "sonnet"
+    llm_model: str = "haiku"
     # Сколько вызовов Claude в сутки (один документ — один вызов)
     llm_daily_limit: int = 300
     # Распознавать загруженное сразу в фоне (в тестах выключено)

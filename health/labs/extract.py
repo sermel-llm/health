@@ -62,6 +62,24 @@ def pdf_pages(data: bytes) -> list[str]:
         return [page.extract_text() or "" for page in pdf.pages]
 
 
+def page_count(data: bytes) -> int:
+    import pypdfium2 as pdfium
+
+    return len(pdfium.PdfDocument(data))
+
+
+def page_png(data: bytes, index: int, scale: float = 2.0) -> bytes:
+    """Страница PDF картинкой: на экране проверки она читается лучше встроенного просмотрщика."""
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(data)
+    if not 0 <= index < len(pdf):
+        raise IndexError(index)
+    buf = io.BytesIO()
+    pdf[index].render(scale=scale).to_pil().save(buf, "PNG", optimize=True)
+    return buf.getvalue()
+
+
 def _lines(text: str) -> list[str]:
     return [line.strip() for line in text.splitlines() if line.strip()]
 

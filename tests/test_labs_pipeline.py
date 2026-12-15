@@ -299,3 +299,25 @@ def test_settings_show_privacy_state():
     page = TestClient(app).get("/settings")
     assert "Распознавание и приватность" in page.text
     assert "заданы" in page.text  # HEALTH_OWNER_NAMES в тестах задан
+
+
+def test_original_pages_render_as_images(isolated, pages):
+    import io
+
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument.new()
+    pdf.new_page(595, 842)
+    pdf.new_page(595, 842)
+    buf = io.BytesIO()
+    pdf.save(buf)
+    with isolated() as session:
+        doc = ingest_and_process(session, FakeClaude(), buf.getvalue())
+        doc_id = doc.id
+    client = TestClient(app)
+    page = client.get(f"/review/{doc_id}")
+    assert f"/review/{doc_id}/page/2.png" in page.text
+    image = client.get(f"/review/{doc_id}/page/1.png")
+    assert image.status_code == 200 and image.content.startswith(b"\x89PNG")
+    assert image.headers["cache-control"] == "no-store"
+    assert client.get(f"/review/{doc_id}/page/3.png").status_code == 404

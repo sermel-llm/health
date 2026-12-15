@@ -19,6 +19,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from health import __version__, auth, storage
 from health.db import SessionLocal
 from health.labs import dictionary, pipeline
+from health.labs.extract import page_count, page_png
 from health.labs.llm import calls_today, get_backend
 from health.models import DocStatus, Document, Panel, Result, utcnow
 from health.settings import get_settings
@@ -217,7 +218,13 @@ def review_page(request: Request, session: SessionDep, doc_id: int):
         .order_by(Document.id)
         .limit(1)
     )
-    context = {"doc": doc, "next_id": next_id}
+    pages = 0
+    if doc.has_file and storage.exists(doc.sha256):
+        try:
+            pages = page_count(storage.load(doc.sha256))
+        except Exception:
+            pages = 0  # покажем встроенный просмотрщик
+    context = {"doc": doc, "next_id": next_id, "pages": pages}
     return templates.TemplateResponse(request, "review.html", context)
 
 
@@ -259,6 +266,18 @@ async def review_confirm(request: Request, session: SessionDep, doc_id: int):
     next_id = form.get("next_id")
     target = f"/review/{int(next_id)}" if next_id and str(next_id).isdigit() else "/review"
     return RedirectResponse(f"{target}?done={doc.id}" if target == "/review" else target, 303)
+
+
+@app.get("/review/{doc_id}/page/{n}.png")
+def review_page_image(session: SessionDep, doc_id: int, n: int):
+    doc = _doc(session, doc_id)
+    if not doc.has_file or not storage.exists(doc.sha256):
+        raise HTTPException(404, "Оригинал удалён после проверки")
+    try:
+        png = page_png(storage.load(doc.sha256), n - 1)
+    except IndexError:
+        raise HTTPException(404, "Нет такой страницы") from None
+    return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})
 
 
 @app.post("/review/resume")

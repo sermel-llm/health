@@ -12,8 +12,16 @@
 
 <div class="review-grid">
   <section class="card panel">
-    <div class="panel-head"><h2>Оригинал</h2></div>
-    {% if doc.has_file %}
+    <div class="panel-head"><h2>Оригинал</h2><span class="spacer"></span>
+      {% if doc.has_file %}<a class="btn sm ghost" href="/review/{{ doc.id }}/file" target="_blank" rel="noopener">{{ icon("external-link") }}PDF</a>{% endif %}</div>
+    {% if doc.has_file and pages %}
+      <div class="pages">
+      {% for n in range(1, pages + 1) %}
+        <a href="/review/{{ doc.id }}/page/{{ n }}.png" target="_blank" rel="noopener" title="Открыть в полном размере">
+          <img src="/review/{{ doc.id }}/page/{{ n }}.png" alt="Страница {{ n }}" loading="lazy"></a>
+      {% endfor %}
+      </div>
+    {% elif doc.has_file %}
       <iframe class="pdf" src="/review/{{ doc.id }}/file" title="Оригинал документа"></iframe>
     {% else %}
       <div class="empty">Оригинал удалён после проверки. Источник — ЕМИАС или письмо лаборатории.</div>
@@ -34,7 +42,7 @@
         {% set k = "r" ~ r.id %}
         <tr class="{{ 'flag-' ~ r.flag if r.flag }}">
           <td>
-            {% if doc.status.value == "review" %}<input name="{{ k }}_name" value="{{ r.raw_name }}" aria-label="Показатель">{% else %}{{ r.raw_name }}{% endif %}
+            <div class="name">{{ r.raw_name }}</div>
             <div class="sub">{% if r.parameter %}{{ r.parameter.short or r.parameter.name }} · {{ r.parameter.group }}{% else %}<span class="text-warn">новый показатель</span>{% endif %}</div>
           </td>
           <td>{% if doc.status.value == "review" %}<input name="{{ k }}_value" value="{{ r.raw_value }}" class="num" aria-label="Результат">{% else %}{{ r.raw_value }}{% endif %}

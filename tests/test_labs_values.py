@@ -86,3 +86,67 @@ def test_sync_keeps_user_changes(isolated):
         dictionary.sync_dictionary(session)
         hgb = session.query(Parameter).filter_by(code="HGB").one()
         assert hgb.name == "Мой гемоглобин" and hgb.watched
+
+
+@pytest.mark.parametrize(
+    "title, urine",
+    [
+        ("Клинический анализ мочи", True),
+        ("ОБЩИЙ АНАЛИЗ МОЧИ", True),
+        ("Белок в моче", True),
+        ("Мочевая кислота", False),
+        ("Мочевина", False),
+        ("Клинический анализ крови", False),
+    ],
+)
+def test_is_urine(title, urine):
+    assert dictionary.is_urine(title) is urine
+
+
+@pytest.mark.parametrize(
+    "raw, panel, code",
+    [
+        ("Мочевая кислота", "Мочевая кислота", "URIC"),
+        ("Мочевина", "Мочевина", "UREA"),
+        ("С-реактивный белок (CRP), ультрачувствительный метод", "БИОХИМИЯ", "CRP"),
+        ("Определение белков острой фазы С-реактивный белок", "СРБ", "CRP"),
+        ("Концентрация фибриногена", "Коагулограмма", "FIB"),
+        ("Кальций общий", "Кальций общий", "CA"),
+        ("Сперматозоиды", "Клинический анализ мочи", "U_SPERM"),
+    ],
+)
+def test_dictionary_new_synonyms(isolated, raw, panel, code):
+    with isolated() as session:
+        assert dictionary.match(session, raw, panel).code == code
+
+
+def test_rematch_auto_moves_results_and_drops_empty(isolated):
+    from datetime import date
+
+    from health.models import DocStatus, Document, Panel, Result
+
+    with isolated() as session:
+        wrong = Parameter(
+            code="AUTO_X",
+            name="Мочевая кислота",
+            group="ОАМ",
+            auto=True,
+            synonyms=["мочевая кислота"],
+        )
+        odd = Parameter(
+            code="AUTO_Y", name="Анизоцитоз", group="ОАМ", auto=True, synonyms=["анизоцитоз"]
+        )
+        doc = Document(sha256="f" * 64, size=1, status=DocStatus.CONFIRMED, has_file=False)
+        panel = Panel(title="Мочевая кислота", taken_on=date(2026, 1, 1))
+        panel.results += [
+            Result(raw_name="Мочевая кислота", raw_value="264,8", parameter=wrong),
+            Result(raw_name="Анизоцитоз", raw_value="есть", parameter=odd),
+        ]
+        doc.panels.append(panel)
+        session.add(doc)
+        session.commit()
+        assert dictionary.rematch_auto(session) == 1
+        codes = [r.parameter.code for r in panel.results]
+        assert codes == ["URIC", "AUTO_Y"]
+        assert session.query(Parameter).filter_by(code="AUTO_X").first() is None
+        assert session.query(Parameter).filter_by(code="AUTO_Y").one().group == "Прочее"

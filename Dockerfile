@@ -10,6 +10,15 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends sqlite3 curl \
     && rm -rf /var/lib/apt/lists/*
 
+# Claude Code — распознавание таблиц (`claude -p`) под аккаунтом пользователя.
+# Вход: токен `claude setup-token` в .env (CLAUDE_CODE_OAUTH_TOKEN); настройки — на томе /data
+ENV DISABLE_AUTOUPDATER=1 \
+    CLAUDE_CONFIG_DIR=/data/claude
+RUN curl -fsSL https://claude.ai/install.sh | bash \
+    && cp -L /root/.local/bin/claude /usr/local/bin/claude \
+    && rm -rf /root/.local /root/.claude /root/.claude.json \
+    && claude --version
+
 WORKDIR /app
 
 COPY requirements.lock .

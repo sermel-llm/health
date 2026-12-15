@@ -25,11 +25,31 @@ class Settings(BaseSettings):
     # Cookie только по HTTPS. false — только для локальной разработки по http
     cookie_secure: bool = True
 
-    @field_validator("password_hash", "secret_key", mode="before")
+    # Ключ шифрования файлов (health files-key). Не задан — создаётся data/files.key
+    files_key: SecretStr | None = None
+    # Ваши ФИО через запятую (все варианты написания, латиницей тоже): если такое слово
+    # найдётся в таблице результатов, документ не отправляется в Claude
+    owner_names: str = ""
+
+    # Распознавание таблиц через Claude: claude-cli — `claude -p` под вашим аккаунтом
+    # (вход: claude setup-token → CLAUDE_CODE_OAUTH_TOKEN); off — не использовать
+    llm: Literal["off", "claude-cli"] = "claude-cli"
+    llm_command: str = "claude"
+    llm_model: str = "sonnet"
+    # Сколько вызовов Claude в сутки (один документ — один вызов)
+    llm_daily_limit: int = 300
+    # Распознавать загруженное сразу в фоне (в тестах выключено)
+    worker_enabled: bool = True
+
+    @field_validator("password_hash", "secret_key", "files_key", mode="before")
     @classmethod
     def _empty_is_unset(cls, value):
         # Пустая строка из .env.example означает «не задано», а не пустой пароль
         return value or None
+
+    @property
+    def owner_name_list(self) -> list[str]:
+        return [n.strip() for n in self.owner_names.split(",") if n.strip()]
 
     @property
     def data_dir(self) -> Path:

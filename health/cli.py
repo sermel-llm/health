@@ -28,13 +28,25 @@ def cmd_secret_key() -> int:
     return 0
 
 
+def cmd_files_key() -> int:
+    from cryptography.fernet import Fernet
+
+    print("HEALTH_FILES_KEY=" + Fernet.generate_key().decode())
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="health", description="perkd/health: служебные команды")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("hash-password", help="хэш пароля для HEALTH_PASSWORD_HASH")
     commands.add_parser("secret-key", help="случайный HEALTH_SECRET_KEY")
+    commands.add_parser("files-key", help="ключ шифрования файлов HEALTH_FILES_KEY")
     args = parser.parse_args()
-    return {"hash-password": cmd_hash_password, "secret-key": cmd_secret_key}[args.command]()
+    return {
+        "hash-password": cmd_hash_password,
+        "secret-key": cmd_secret_key,
+        "files-key": cmd_files_key,
+    }[args.command]()
 
 
 if __name__ == "__main__":

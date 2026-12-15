@@ -4,7 +4,7 @@ set -eu
 
 if [ "$(id -u)" = "0" ]; then
     # От root: права на данные → перезапуск этого же скрипта от пользователя app
-    mkdir -p /data/backups
+    mkdir -p /data/backups /data/claude /data/files
     chown -R app:app /data
     exec setpriv --reuid=app --regid=app --init-groups "$0" "$@"
 fi

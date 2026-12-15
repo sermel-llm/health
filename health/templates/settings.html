@@ -6,6 +6,8 @@
   <div class="desc">Состояние сервиса</div>
 </div></div>
 
+{% if not owner_names_set %}<div class="notice warn">{{ icon("triangle-alert") }}<span>Не задан HEALTH_OWNER_NAMES: проверка таблиц перед отправкой не ищет ваши ФИО (остальные проверки работают).</span></div>{% endif %}
+
 <section class="card panel">
   <div class="panel-head"><h2>О сервисе</h2></div>
   <table class="kv">
@@ -14,6 +16,16 @@
     <tr><th>Вход</th><td>{{ "свой пароль" if auth_mode == "internal" else "общий вход perkd" }}</td></tr>
     <tr><th>Часовой пояс</th><td>{{ timezone }}</td></tr>
     <tr><th>Схема базы</th><td class="num">{{ db_revision or "—" }}</td></tr>
+  </table>
+</section>
+
+<section class="card panel">
+  <div class="panel-head"><h2>Распознавание и приватность</h2></div>
+  <table class="kv">
+    <tr><th>Claude</th><td>{% if llm == "off" %}выключен{% elif llm_ready %}<span class="badge ok">готов</span> модель {{ llm_model }}{% else %}<span class="badge err">не установлен</span>{% endif %}</td></tr>
+    <tr><th>Вызовов сегодня</th><td class="num">{{ llm_today }} из {{ llm_limit }}</td></tr>
+    <tr><th>Ваши ФИО для проверки</th><td>{{ "заданы" if owner_names_set else "не заданы" }}</td></tr>
+    <tr><th>Ключ шифрования файлов</th><td>{{ "из .env" if files_key_env else "файл files.key рядом с базой" }}</td></tr>
   </table>
 </section>
 {% endblock %}

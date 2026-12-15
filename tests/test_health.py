@@ -21,7 +21,11 @@ def test_pages_render_in_perkd_style():
 
     settings = client.get("/settings")
     assert settings.status_code == 200
-    assert "0001_initial" in settings.text  # миграции применены
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    head = ScriptDirectory.from_config(Config("alembic.ini")).get_current_head()
+    assert head in settings.text  # применены все миграции
 
 
 def test_static_assets_are_served():

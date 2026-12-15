@@ -54,7 +54,7 @@ def test_dates_split_for_a4(isolated):
         for i in range(10):
             add(s, "WBC", date(2026, 1, 1) + timedelta(days=i), "5,0")
         rep = report.build(s, date(2026, 1, 1), date(2026, 2, 1), ["ОАК"])
-        assert [len(c) for c in rep.groups[0].date_chunks] == [8, 2]
+        assert [len(c) for c in rep.groups[0].date_chunks] == [5, 5]
 
 
 def test_sparkline_svg_with_band_and_bad_points(isolated):

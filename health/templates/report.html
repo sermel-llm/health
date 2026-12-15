@@ -30,21 +30,22 @@
     <section class="report-group">
       <h2>{{ g.name }}</h2>
       {% for dates in g.date_chunks %}
+      {% if not loop.first %}<div class="chunk-note">{{ g.name }}, продолжение: {{ dates[0] | date }} — {{ dates[-1] | date }}</div>{% endif %}
       <div class="report-table-wrap">
       <table class="report-table">
         {# Ширины по числу дат: даты не шире нужного, остальное — названию #}
-        {% set date_w = [11, 40 / (dates | length)] | min %}
-        <colgroup><col><col style="width:12%"><col style="width:14%">{% for d in dates %}<col style="width:{{ '%.2f' % date_w }}%">{% endfor %}</colgroup>
+        {% set date_w = [11, 46 / (dates | length)] | min %}
+        <colgroup><col><col style="width:11%"><col style="width:13%">{% for d in dates %}<col style="width:{{ '%.2f' % date_w }}%">{% endfor %}</colgroup>
         <thead><tr><th class="name">Показатель</th><th class="unit">Ед.</th><th class="ref">Норма</th>
           {% for d in dates %}<th class="r">{{ d | short_date }}</th>{% endfor %}</tr></thead>
         <tbody>
-        {% for row in g.rows %}{% set s = row.series %}{% set last = s.latest %}
+        {% for row in g.rows if row.has_any(dates) %}{% set s = row.series %}{% set last = s.latest %}
           <tr>
             <td class="name">{{ s.parameter.name }}{% if s.parameter.short %} <span class="muted">{{ s.parameter.short }}</span>{% endif %}</td>
             <td class="unit">{{ last.result.unit or "" }}</td>
             <td class="ref">{{ s.ref_text_of(last) }}</td>
             {% for d in dates %}{% set p = row.cells.get(d) %}
-              {% if p %}{% set f = s.flag_of(p) %}<td class="r v {{ 'bad' if f }}">{{ p.result.raw_value }}{% if f == "low" %}↓{% elif f == "high" %}↑{% endif %}</td>
+              {% if p %}{% set f = s.flag_of(p) %}<td class="r v {{ 'bad' if f }} {{ 'text' if p.value is none }}">{{ p.result.raw_value }}{% if f == "low" %}↓{% elif f == "high" %}↑{% endif %}</td>
               {% else %}<td class="r empty">—</td>{% endif %}
             {% endfor %}
           </tr>

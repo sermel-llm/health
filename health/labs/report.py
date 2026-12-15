@@ -12,14 +12,17 @@ from sqlalchemy.orm import Session
 
 from health.labs import series as labseries
 
-# Столько дат в одной таблице: шире не помещается на A4
-DATES_PER_TABLE = 8
+# Столько дат в одной таблице: так числа помещаются на A4 (книжная ориентация) без переноса
+DATES_PER_TABLE = 5
 
 
 @dataclass
 class Row:
     series: labseries.Series
     cells: dict[date, labseries.Point]
+
+    def has_any(self, dates: list[date]) -> bool:
+        return any(d in self.cells for d in dates)
 
     @property
     def flagged(self) -> bool:

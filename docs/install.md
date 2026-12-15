@@ -12,7 +12,7 @@
 
 ## 2. Caddy
 
-В `~/perkd/.env` добавьте `HEALTH_DOMAIN=health.example.com`, а в `~/perkd/Caddyfile` — блок:
+В `~/perkd/.env` добавьте строку `HEALTH_DOMAIN=health.example.com` (отдельной строкой). Блок в `Caddyfile` уже есть в репозитории perkd — `git pull`. Если ваш Caddyfile свой, добавьте:
 
 ```caddy
 {$HEALTH_DOMAIN} {
@@ -20,6 +20,8 @@
 	reverse_proxy health:8000
 }
 ```
+
+> Применяйте изменения `.env` командой `docker compose up -d`, а не `restart`: `restart` оставляет старые переменные, и при пустом `HEALTH_DOMAIN` Caddy не запустится вовсе — вместе с остальными модулями.
 
 ## 3. Модуль
 
@@ -68,7 +70,7 @@ age-keygen -o health-backup-key.txt
 ```bash
 docker compose up -d
 docker compose logs -f app       # миграции и «Application startup complete», Ctrl+C
-cd ~/perkd && docker compose restart caddy
+cd ~/perkd && docker compose up -d   # не restart: restart не перечитывает .env
 curl -s https://health.example.com/health    # {"status":"ok","version":"…"}
 ```
 

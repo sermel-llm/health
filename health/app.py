@@ -3,11 +3,11 @@
 import logging
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -19,6 +19,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from health import __version__, auth, storage
 from health.db import SessionLocal
 from health.labs import dictionary, pipeline
+from health.labs import report as labreport
 from health.labs import series as labseries
 from health.labs.extract import page_count, page_png
 from health.labs.llm import calls_today, get_backend
@@ -180,6 +181,55 @@ def _parameter(session: Session, code: str) -> Parameter:
     if param is None:
         raise HTTPException(404, "Показатель не найден")
     return param
+
+
+# --- lab-tracker: отчёт «Для врача» ---
+
+REPORT_PRESETS = {"30": "30 дней", "92": "3 месяца", "183": "6 месяцев", "366": "год"}
+
+
+def _parse_date(value: str | None) -> date | None:
+    try:
+        return date.fromisoformat(value) if value else None
+    except ValueError:
+        return None
+
+
+@app.get("/report", response_class=HTMLResponse)
+def report_form(request: Request, session: SessionDep):
+    today = utcnow().date()
+    context = {
+        "groups": labreport.available_groups(session),
+        "presets": REPORT_PRESETS,
+        "today": today.isoformat(),
+        "default_start": (today - timedelta(days=30)).isoformat(),
+    }
+    return templates.TemplateResponse(request, "report_form.html", context)
+
+
+@app.get("/report/view", response_class=HTMLResponse)
+def report_view(
+    request: Request,
+    session: SessionDep,
+    start: str | None = None,
+    end: str | None = None,
+    days: str | None = None,
+    groups: Annotated[list[str] | None, Query()] = None,
+    only_flagged: bool = False,
+    watched: bool = False,
+):
+    today = utcnow().date()
+    end_d = _parse_date(end) or today
+    if days and days.isdigit():
+        start_d = end_d - timedelta(days=int(days))
+    else:
+        start_d = _parse_date(start) or end_d - timedelta(days=30)
+    if start_d > end_d:
+        start_d, end_d = end_d, start_d
+    chosen = groups or labreport.available_groups(session)
+    rep = labreport.build(session, start_d, end_d, chosen, only_flagged, watched)
+    context = {"r": rep, "generated": today, "sparkline": labreport.sparkline}
+    return templates.TemplateResponse(request, "report.html", context)
 
 
 @app.get("/labs/{code}", response_class=HTMLResponse)

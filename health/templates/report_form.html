@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Для врача{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>Отчёт для врача</h1>
+  <div class="desc">Показатели за период — на экране телефона или на листе A4. Без ФИО и других личных данных.</div>
+</div></div>
+
+{% if not groups %}
+<section class="card panel"><div class="empty">Подтверждённых анализов пока нет. <a href="/upload">Загрузить</a></div></section>
+{% else %}
+<section class="card panel">
+  <form method="get" action="/report/view" class="body">
+    <div class="field">Период
+      <div class="row">
+        {% for key, label in presets.items() %}
+        <label class="chip"><input type="radio" name="days" value="{{ key }}" {% if key == "30" %}checked{% endif %}> {{ label }}</label>
+        {% endfor %}
+        <label class="chip"><input type="radio" name="days" value=""> свои даты</label>
+      </div>
+      <div class="row">
+        <label class="field">с <input type="date" name="start" value="{{ default_start }}"></label>
+        <label class="field">по <input type="date" name="end" value="{{ today }}"></label>
+      </div>
+      <span class="muted" style="font-size:12px;font-weight:400">Даты «с — по» используются, если выбрано «свои даты»; «по» задаёт конец периода всегда.</span>
+    </div>
+    <div class="field">Группы
+      <div class="row">
+        {% for g in groups %}<label class="chip"><input type="checkbox" name="groups" value="{{ g }}" checked> {{ g }}</label>{% endfor %}
+      </div>
+    </div>
+    <div class="field">Дополнительно
+      <label class="chip"><input type="checkbox" name="watched" value="true" checked> показатели под наблюдением — с мини-графиками</label>
+      <label class="chip"><input type="checkbox" name="only_flagged" value="true"> только показатели с отклонениями за период</label>
+    </div>
+    <div class="row"><button class="btn primary">{{ icon("list") }}Сформировать отчёт</button></div>
+  </form>
+</section>
+{% endif %}
+{% endblock %}

@@ -155,9 +155,47 @@ def process(session: Session, doc: Document, backend: Backend | None) -> None:
     if doc.panels:
         doc.title = doc.panels[0].title
     doc.status = DocStatus.REVIEW
+    problems = []
     if unverified:
-        doc.problem = f"Строк, которых нет на бланке дословно: {unverified} — сверьте с оригиналом."
+        problems.append(
+            f"Строк, которых нет на бланке дословно: {unverified} — сверьте с оригиналом."
+        )
+    twin = find_duplicate(session, doc)
+    if twin is not None:
+        problems.append(
+            f"Похоже на уже подтверждённый документ №{twin}: те же показатели за ту же дату "
+            "(файл скачан повторно?). Если это он — удалите этот документ."
+        )
+    doc.problem = " ".join(problems) or None
     session.commit()
+
+
+def _fingerprint(panel: Panel) -> tuple:
+    rows = sorted(
+        (dictionary.normalize(r.raw_name), r.raw_value.replace(" ", "")) for r in panel.results
+    )
+    return panel.taken_on, tuple(rows)
+
+
+def find_duplicate(session: Session, doc: Document) -> int | None:
+    """Номер подтверждённого документа с теми же исследованиями (дата + показатели + значения)."""
+    mine = {_fingerprint(p) for p in doc.panels if p.taken_on}
+    if not mine:
+        return None
+    dates = {fp[0] for fp in mine}
+    candidates = session.scalars(
+        select(Panel)
+        .join(Document)
+        .where(
+            Document.status == DocStatus.CONFIRMED,
+            Document.id != doc.id,
+            Panel.taken_on.in_(dates),
+        )
+    )
+    for panel in candidates:
+        if _fingerprint(panel) in mine:
+            return panel.document_id
+    return None
 
 
 def _fill(result: Result, name, value, unit, ref, note) -> None:

@@ -14,16 +14,17 @@
 
 {% set last = series.latest %}
 <div class="stats">
+  {% set lf = series.flag_of(last) if last else None %}
   <div class="card stat"><div class="label">Последнее</div>
-    <div class="value {{ 'text-err' if last and last.result.flag }}">{{ last.result.raw_value if last else "—" }}{% if last and last.result.flag == "low" %}↓{% elif last and last.result.flag == "high" %}↑{% endif %}</div>
-    <div class="hint">{{ last.taken_on | date if last else "" }}{% if last and last.result.ref_text %} · норма {{ last.result.ref_text }}{% endif %}</div></div>
+    <div class="value {{ 'text-err' if lf }}">{{ last.result.raw_value if last else "—" }}{% if lf == "low" %}↓{% elif lf == "high" %}↑{% endif %}</div>
+    <div class="hint">{{ last.taken_on | date if last else "" }}{% if last %} · норма {{ series.ref_text_of(last) or "—" }}{% endif %}</div></div>
   <div class="card stat"><div class="label">Минимум</div><div class="value">{{ "%g" % stat_min if stat_min is not none else "—" }}</div><div class="hint">за всё время</div></div>
   <div class="card stat"><div class="label">Максимум</div><div class="value">{{ "%g" % stat_max if stat_max is not none else "—" }}</div><div class="hint">за всё время</div></div>
   <div class="card stat"><div class="label">Изменение</div><div class="value">{{ ("%+.0f%%" % change) if change is not none else "—" }}</div><div class="hint">к прошлому значению</div></div>
 </div>
 
 <section class="card panel">
-  <div class="panel-head"><h2>Динамика</h2><span class="desc">полоса — норма с бланка</span></div>
+  <div class="panel-head"><h2>Динамика</h2><span class="desc">{% if main_ref %}полоса — норма ЕМИАС {{ main_ref.text }}{% else %}полоса — норма с бланка каждого анализа{% endif %}</span></div>
   {% if chart["values"] | length >= 2 %}
     <div class="chart-box"><canvas id="chart" aria-label="График {{ param.name }}"></canvas></div>
     {% if other_units %}<div class="panel-foot muted" style="font-size:13px">Часть значений в другой единице — они есть в таблице ниже, но не на графике.</div>{% endif %}
@@ -35,11 +36,11 @@
 <section class="card panel">
   <div class="panel-head"><h2>Все значения</h2><span class="count">{{ series.points | length }}</span></div>
   <table>
-    <tr><th>Дата взятия</th><th class="r">Результат</th><th>Ед.</th><th>Норма</th><th>Источник</th><th>Как на бланке</th></tr>
-    {% for p in series.points | reverse %}
-    <tr class="{{ 'flag-' ~ p.result.flag if p.result.flag }}">
+    <tr><th>Дата взятия</th><th class="r">Результат</th><th>Ед.</th><th>Норма на бланке</th><th>Источник</th><th>Как на бланке</th></tr>
+    {% for p in series.points | reverse %}{% set f = series.flag_of(p) %}
+    <tr class="{{ 'flag-' ~ f if f }}">
       <td class="mono">{{ p.taken_on | date }}</td>
-      <td class="r num">{{ p.result.raw_value }}{% if p.result.flag == "low" %} ↓{% elif p.result.flag == "high" %} ↑{% endif %}</td>
+      <td class="r num">{{ p.result.raw_value }}{% if f == "low" %} ↓{% elif f == "high" %} ↑{% endif %}</td>
       <td>{{ p.result.unit or "" }}</td><td>{{ p.result.ref_text or "" }}</td>
       <td>{{ p.lab or "—" }} · <a href="/review/{{ p.doc_id }}">док. {{ p.doc_id }}</a></td>
       <td class="muted">{{ p.result.raw_name }}</td>

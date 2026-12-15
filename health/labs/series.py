@@ -11,10 +11,13 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
+from health.labs import values
 from health.models import DocStatus, Document, Panel, Parameter, Result
 
 # Порог «резкого изменения», если у показателя свой не задан, %
 DEFAULT_CHANGE = 50.0
+# Нормам этого источника доверяем больше всего: по ним полоса графика и отметки
+TRUSTED_LAB = "ЕМИАС"
 
 _SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 
@@ -44,9 +47,45 @@ class Point:
 
 
 @dataclass
+class Reference:
+    low: float | None
+    high: float | None
+    text: str
+    source: str  # «ЕМИАС» или «бланк»
+
+
+@dataclass
 class Series:
     parameter: Parameter
     points: list[Point] = field(default_factory=list)  # по возрастанию даты
+
+    @property
+    def main_ref(self) -> Reference | None:
+        """Основная норма: последняя из ЕМИАС в основной единице. Нет такой — None
+        (тогда у каждого значения своя норма с бланка)."""
+        unit = self.main_unit
+        for p in reversed(self.points):
+            r = p.result
+            if (
+                p.lab == TRUSTED_LAB
+                and unit_key(r.unit) == unit
+                and (r.ref_low is not None or r.ref_high is not None)
+            ):
+                return Reference(r.ref_low, r.ref_high, r.ref_text or "", TRUSTED_LAB)
+        return None
+
+    def flag_of(self, point: Point) -> str | None:
+        """Отметка по основной норме; значение в другой единице — по норме своего бланка."""
+        ref = self.main_ref
+        if ref is None or unit_key(point.result.unit) != self.main_unit:
+            return point.result.flag
+        return values.flag(point.value, ref.low, ref.high)
+
+    def ref_text_of(self, point: Point) -> str:
+        ref = self.main_ref
+        if ref is None or unit_key(point.result.unit) != self.main_unit:
+            return point.result.ref_text or ""
+        return ref.text
 
     @property
     def main_unit(self) -> str:
@@ -80,8 +119,15 @@ def confirmed_results(session: Session):
 
 
 def all_series(session: Session) -> dict[int, Series]:
+    """Ряды по показателям. Одно и то же значение за ту же дату (документ скачан дважды)
+    учитывается один раз."""
     out: dict[int, Series] = {}
+    seen: set[tuple] = set()
     for r in confirmed_results(session):
+        key = (r.parameter_id, r.panel.taken_on, unit_key(r.unit), r.raw_value.strip())
+        if key in seen:
+            continue
+        seen.add(key)
         s = out.setdefault(r.parameter_id, Series(r.parameter))
         s.points.append(Point(r, r.panel.taken_on, r.panel.lab, r.panel.document_id))
     return out
@@ -104,7 +150,7 @@ class Alert:
         return self.series.latest
 
 
-def _toward_edge(points: list[Point]) -> bool:
+def _toward_edge(points: list[Point], low, high, flag) -> bool:
     """3 последних значения подряд движутся в одну сторону и к границе нормы (или за неё)."""
     if len(points) < 3:
         return False
@@ -124,15 +170,19 @@ def reasons(series: Series) -> list[str]:
     if latest is None:
         return []
     out = []
-    if latest.result.flag:
-        out.append("ниже нормы" if latest.result.flag == "low" else "выше нормы")
+    flag = series.flag_of(latest)
+    if flag:
+        out.append("ниже нормы" if flag == "low" else "выше нормы")
         prev = series.points[-2] if len(series.points) > 1 else None
-        if prev is not None and prev.result.flag is None and prev.result.value is not None:
+        if prev is not None and series.flag_of(prev) is None and prev.result.value is not None:
             out.append("новое отклонение")
     if series.parameter.watched:
         numeric = series.numeric
         if numeric and numeric[-1] is latest:
-            if _toward_edge(numeric):
+            ref = series.main_ref
+            low = ref.low if ref else latest.result.ref_low
+            high = ref.high if ref else latest.result.ref_high
+            if _toward_edge(numeric, low, high, flag):
                 out.append("3 измерения подряд к границе нормы")
             if len(numeric) >= 2 and numeric[-2].value:
                 prev_v, last_v = numeric[-2].value, numeric[-1].value
@@ -141,6 +191,22 @@ def reasons(series: Series) -> list[str]:
                 if change > limit:
                     out.append(f"изменение на {change:.0f}% к прошлому")
     return out
+
+
+def watched(session: Session) -> list[Series]:
+    """Показатели под наблюдением — для отдельного блока на сводке, даже если всё в норме."""
+    by_param = all_series(session)
+    params = session.scalars(select(Parameter).where(Parameter.watched).order_by(Parameter.id))
+    return [by_param.get(p.id, Series(p)) for p in params]
+
+
+def out_of_range_since(session: Session, since: date) -> int:
+    return sum(
+        1
+        for s in all_series(session).values()
+        for p in s.points
+        if p.taken_on and p.taken_on >= since and s.flag_of(p)
+    )
 
 
 def attention(session: Session) -> list[Alert]:

@@ -321,3 +321,13 @@ def test_original_pages_render_as_images(isolated, pages):
     assert image.status_code == 200 and image.content.startswith(b"\x89PNG")
     assert image.headers["cache-control"] == "no-store"
     assert client.get(f"/review/{doc_id}/page/3.png").status_code == 404
+
+
+def test_redownloaded_document_is_flagged_as_duplicate(isolated, pages):
+    with isolated() as session:
+        first = ingest_and_process(session, FakeClaude())
+        pipeline.confirm(session, first)
+        # Тот же анализ, но файл скачан ещё раз — байты другие
+        second = ingest_and_process(session, FakeClaude(), PDF + b" second download")
+        assert second.status == DocStatus.REVIEW
+        assert f"подтверждённый документ №{first.id}" in second.problem

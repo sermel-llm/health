@@ -3,7 +3,7 @@
 {% block content %}
 <div class="page-head"><div>
   <h1>Показатели</h1>
-  <div class="desc">Все подтверждённые анализы по датам взятия — новые слева. Отметки ↑↓ — по норме с бланка.</div>
+  <div class="desc">Все подтверждённые анализы по датам взятия — новые слева. Отметки ↑↓ — по норме ЕМИАС, если анализы оттуда есть, иначе по норме с бланка.</div>
 </div><span class="spacer"></span>
   <nav class="seg" aria-label="Период">
   {% for key, (label, _) in periods.items() %}
@@ -31,9 +31,9 @@
         <div class="sub">{{ s.parameter.short or "" }}{% if s.main_unit %} · {{ s.points[-1].result.unit }}{% endif %}</div></td>
       {% for d in m.dates %}
         {% set pts = cells.get(d) %}
-        {% if pts %}{% set r = pts[-1].result %}
-        <td class="r num {{ 'flag-' ~ r.flag if r.flag }}" title="{{ r.raw_value }} {{ r.unit or '' }}{% if r.ref_text %} · норма {{ r.ref_text }}{% endif %}{% if pts[-1].lab %} · {{ pts[-1].lab }}{% endif %}{% if pts | length > 1 %} · значений за день: {{ pts | length }}{% endif %}">
-          {{ r.raw_value }}{% if r.flag == "low" %}↓{% elif r.flag == "high" %}↑{% endif %}{% if pts | length > 1 %}<sup>{{ pts | length }}</sup>{% endif %}</td>
+        {% if pts %}{% set r = pts[-1].result %}{% set f = s.flag_of(pts[-1]) %}{% set ref = s.ref_text_of(pts[-1]) %}
+        <td class="r num {{ 'flag-' ~ f if f }}" title="{{ r.raw_value }} {{ r.unit or '' }}{% if ref %} · норма {{ ref }}{% endif %}{% if pts[-1].lab %} · {{ pts[-1].lab }}{% endif %}{% if pts | length > 1 %} · разных значений за день: {{ pts | length }}{% endif %}">
+          {{ r.raw_value }}{% if f == "low" %}↓{% elif f == "high" %}↑{% endif %}{% if pts | length > 1 %}<sup>{{ pts | length }}</sup>{% endif %}</td>
         {% else %}<td class="r muted">·</td>{% endif %}
       {% endfor %}
     </tr>

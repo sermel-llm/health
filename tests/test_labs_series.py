@@ -149,3 +149,45 @@ def test_watch_toggle_and_threshold(isolated):
     with isolated() as s:
         param = s.scalar(select(Parameter).where(Parameter.code == "HGB"))
         assert not param.watched and param.change_threshold is None
+
+
+def test_same_value_same_day_counted_once(isolated):
+    with isolated() as s:
+        add(s, "WBC", date(2026, 1, 1), "5,0")
+        add(s, "WBC", date(2026, 2, 1), "3,0")
+        add(s, "WBC", date(2026, 2, 1), "3,0")  # тот же анализ скачан дважды
+        param = s.scalar(select(Parameter).where(Parameter.code == "WBC"))
+        sr = series.series_for(s, param)
+        assert [p.value for p in sr.points] == [5.0, 3.0]
+        assert reasons_of(s, "WBC") == ["ниже нормы", "новое отклонение"]
+
+
+def test_emias_reference_is_main(isolated):
+    with isolated() as s:
+        # Интермедикум: норма 4.30-5.70 → 4.08 «ниже»; ЕМИАС: норма 4 - 5 → в норме
+        add(s, "RBC", date(2026, 1, 1), "4,10", ref="4 - 5", unit="10^12/л", lab="ЕМИАС")
+        add(s, "RBC", date(2026, 2, 1), "4.08", ref="4.30-5.70", unit="10¹²/л", lab="Интермедикум")
+        param = s.scalar(select(Parameter).where(Parameter.code == "RBC"))
+        sr = series.series_for(s, param)
+        assert sr.main_ref.text == "4 - 5" and sr.main_ref.source == "ЕМИАС"
+        assert sr.points[-1].result.flag == "low"  # на бланке — ниже
+        assert sr.flag_of(sr.points[-1]) is None  # по норме ЕМИАС — в норме
+        assert reasons_of(s, "RBC") == []
+
+
+def test_without_emias_each_form_reference(isolated):
+    with isolated() as s:
+        add(s, "RBC", date(2026, 2, 1), "4.08", ref="4.30-5.70", unit="10¹²/л", lab="Интермедикум")
+        assert reasons_of(s, "RBC") == ["ниже нормы"]
+
+
+def test_watched_block_on_home_even_when_normal(isolated):
+    with isolated() as s:
+        add(s, "HGB", date(2026, 1, 1), "140", ref="130 - 160", unit="г/л")
+        s.scalar(select(Parameter).where(Parameter.code == "HGB")).watched = True
+        s.scalar(select(Parameter).where(Parameter.code == "PLT")).watched = True
+        s.commit()
+        assert series.attention(s) == []
+    page = TestClient(app).get("/")
+    assert "Под наблюдением" in page.text and "Гемоглобин" in page.text
+    assert "значений пока нет" in page.text  # тромбоциты отмечены, но анализов нет

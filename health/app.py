@@ -22,7 +22,7 @@ from health.labs import dictionary, pipeline
 from health.labs import series as labseries
 from health.labs.extract import page_count, page_png
 from health.labs.llm import calls_today, get_backend
-from health.models import DocStatus, Document, Panel, Parameter, Result, utcnow
+from health.models import DocStatus, Document, Panel, Parameter, utcnow
 from health.settings import get_settings
 
 BASE_DIR = Path(__file__).parent
@@ -132,12 +132,7 @@ def index(request: Request, session: SessionDep):
     recent = session.scalar(
         select(func.count(Panel.id)).join(Document).where(confirmed, Panel.taken_on >= since)
     )
-    out_of_range = session.scalar(
-        select(func.count(Result.id))
-        .join(Panel)
-        .join(Document)
-        .where(confirmed, Panel.taken_on >= since, Result.flag.is_not(None))
-    )
+    out_of_range = labseries.out_of_range_since(session, since)
     waiting = session.scalar(
         select(func.count(Document.id)).where(
             Document.status.in_([DocStatus.QUEUED, DocStatus.PROCESSING, DocStatus.REVIEW])
@@ -151,7 +146,12 @@ def index(request: Request, session: SessionDep):
         ("Под наблюдением", watched, "отмеченные показатели"),
     ]
     alerts = labseries.attention(session)
-    context = {"stats": stats, "alerts": alerts[:20], "alerts_total": len(alerts)}
+    context = {
+        "stats": stats,
+        "alerts": alerts[:20],
+        "alerts_total": len(alerts),
+        "watched": labseries.watched(session),
+    }
     return templates.TemplateResponse(request, "index.html", context)
 
 
@@ -187,12 +187,13 @@ def parameter_page(request: Request, session: SessionDep, code: str):
     param = _parameter(session, code)
     s = labseries.series_for(session, param)
     numeric = s.numeric
+    ref = s.main_ref
     chart = {
         "labels": [p.taken_on.strftime("%d.%m.%y") if p.taken_on else "—" for p in numeric],
         "values": [p.value for p in numeric],
-        "low": [p.result.ref_low for p in numeric],
-        "high": [p.result.ref_high for p in numeric],
-        "flags": [p.result.flag for p in numeric],
+        "low": [ref.low if ref else p.result.ref_low for p in numeric],
+        "high": [ref.high if ref else p.result.ref_high for p in numeric],
+        "flags": [s.flag_of(p) for p in numeric],
     }
     vals = [p.value for p in numeric]
     change = None
@@ -203,6 +204,7 @@ def parameter_page(request: Request, session: SessionDep, code: str):
         "series": s,
         "chart": chart,
         "reasons": labseries.reasons(s),
+        "main_ref": ref,
         "stat_min": min(vals) if vals else None,
         "stat_max": max(vals) if vals else None,
         "change": change,

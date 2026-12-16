@@ -245,6 +245,7 @@ def petct_page(request: Request, session: SessionDep):
     context = {
         "dyn": petct.dynamics(session),
         "foci": session.scalars(select(Focus).order_by(Focus.position)).all(),
+        "refused": request.query_params.get("refused") == "1",
     }
     return templates.TemplateResponse(request, "petct.html", context)
 
@@ -253,8 +254,8 @@ def petct_page(request: Request, session: SessionDep):
 def petct_merge(
     session: SessionDep, source: Annotated[int, Form()], target: Annotated[str, Form()] = ""
 ):
-    if target.isdigit():
-        petct.merge(session, source, int(target))
+    if target.isdigit() and not petct.merge(session, source, int(target)):
+        return RedirectResponse("/petct?refused=1", 303)
     return RedirectResponse("/petct", 303)
 
 

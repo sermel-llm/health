@@ -251,20 +251,36 @@ def suggest(session, name: str, taken_on: date | None) -> int | None:
     return focus_id if score >= 0.4 else None
 
 
-def merge(session, source_id: int, target_id: int) -> None:
-    """Очаг source — это тот же очаг, что target: перенести описания, source удалить."""
+def _dates(session, focus_id: int) -> set:
+    from sqlalchemy import select
+
+    from health.models import Lesion, Study
+
+    return set(
+        session.scalars(
+            select(Study.taken_on).join(Lesion).where(Lesion.focus_id == focus_id, Study.primary)
+        )
+    )
+
+
+def merge(session, source_id: int, target_id: int) -> bool:
+    """Очаг source — это тот же очаг, что target: перенести описания, source удалить.
+    Отказ, если оба очага описаны в одном исследовании: это разные очаги."""
     from sqlalchemy import update
 
     from health.models import Focus, Lesion
 
     if source_id == target_id:
-        return
+        return False
     source, target = session.get(Focus, source_id), session.get(Focus, target_id)
     if source is None or target is None:
-        return
+        return False
+    if _dates(session, source_id) & _dates(session, target_id):
+        return False
     session.execute(update(Lesion).where(Lesion.focus_id == source_id).values(focus_id=target_id))
     session.delete(source)
     session.commit()
+    return True
 
 
 def repair(session) -> None:

@@ -6,6 +6,9 @@
   <div class="desc">Очаги по исследованиям — по размерам и SUVmax из протоколов. Изменение — к первому исследованию.</div>
 </div></div>
 
+{% if refused %}
+<section class="card panel"><div class="empty">Не объединено: оба очага описаны в одном исследовании — значит, это разные очаги.</div></section>
+{% endif %}
 {% if not dyn.studies %}
 <section class="card panel"><div class="empty">Подтверждённых протоколов ПЭТ/КТ нет. <a href="/upload">Загрузить</a>.</div></section>
 {% else %}

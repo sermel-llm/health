@@ -256,6 +256,9 @@ def test_repair_and_merge(isolated, pages):
         a, b = [f.id for f in session.query(Focus)]
     client = TestClient(app)
     assert "Объединить" in client.get("/petct").text
-    client.post("/petct/merge", data={"source": b, "target": str(a)})
+    # оба очага описаны в одном исследовании — разные очаги, объединять нельзя
+    r = client.post("/petct/merge", data={"source": b, "target": str(a)}, follow_redirects=False)
+    assert "refused=1" in r.headers["location"]
+    assert "разные очаги" in client.get("/petct?refused=1").text
     with isolated() as session:
-        assert session.query(Focus).count() == 1
+        assert session.query(Focus).count() == 2

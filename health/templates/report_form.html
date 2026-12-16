@@ -6,7 +6,7 @@
   <div class="desc">Показатели за период — на экране телефона или на листе A4. Без ФИО и других личных данных.</div>
 </div></div>
 
-{% if not groups %}
+{% if not groups and not has_petct %}
 <section class="card panel"><div class="empty">Подтверждённых анализов пока нет. <a href="/upload">Загрузить</a></div></section>
 {% else %}
 <section class="card panel">
@@ -31,6 +31,7 @@
     </div>
     <div class="field">Дополнительно
       <label class="chip"><input type="checkbox" name="watched" value="true" checked> показатели под наблюдением — с мини-графиками</label>
+      {% if has_petct %}<label class="chip"><input type="checkbox" name="petct" value="true" checked> ПЭТ/КТ — размеры и SUVmax очагов</label>{% endif %}
       <label class="chip"><input type="checkbox" name="only_flagged" value="true"> только показатели с отклонениями за период</label>
     </div>
     <div class="row"><button class="btn primary">{{ icon("list") }}Сформировать отчёт</button></div>

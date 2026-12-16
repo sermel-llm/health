@@ -17,14 +17,14 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session, selectinload
 from starlette.middleware.sessions import SessionMiddleware
 
-from health import __version__, auth, backup, export_io, scheduler, storage
+from health import __version__, auth, backup, export_io, petct, scheduler, storage
 from health.db import SessionLocal
 from health.labs import dictionary, pipeline
 from health.labs import report as labreport
 from health.labs import series as labseries
 from health.labs.extract import page_count, page_png
 from health.labs.llm import calls_today, get_backend
-from health.models import DocStatus, Document, Panel, Parameter, utcnow
+from health.models import DocStatus, Document, Focus, Panel, Parameter, Study, utcnow
 from health.settings import get_settings
 
 BASE_DIR = Path(__file__).parent
@@ -204,6 +204,7 @@ def report_form(request: Request, session: SessionDep):
     today = utcnow().date()
     context = {
         "groups": labreport.available_groups(session),
+        "has_petct": bool(petct.dynamics(session).studies),
         "presets": REPORT_PRESETS,
         "today": today.isoformat(),
         "default_start": (today - timedelta(days=30)).isoformat(),
@@ -221,6 +222,7 @@ def report_view(
     groups: Annotated[list[str] | None, Query()] = None,
     only_flagged: bool = False,
     watched: bool = False,
+    petct_: Annotated[bool, Query(alias="petct")] = False,
 ):
     today = utcnow().date()
     end_d = _parse_date(end) or today
@@ -232,8 +234,15 @@ def report_view(
         start_d, end_d = end_d, start_d
     chosen = groups or labreport.available_groups(session)
     rep = labreport.build(session, start_d, end_d, chosen, only_flagged, watched)
-    context = {"r": rep, "generated": today, "sparkline": labreport.sparkline}
+    dyn = petct.dynamics(session, start_d, end_d) if petct_ else None
+    context = {"r": rep, "dyn": dyn, "generated": today, "sparkline": labreport.sparkline}
     return templates.TemplateResponse(request, "report.html", context)
+
+
+@app.get("/petct", response_class=HTMLResponse)
+def petct_page(request: Request, session: SessionDep):
+    context = {"dyn": petct.dynamics(session)}
+    return templates.TemplateResponse(request, "petct.html", context)
 
 
 @app.get("/labs/{code}", response_class=HTMLResponse)
@@ -339,7 +348,10 @@ def _doc(session: Session, doc_id: int) -> Document:
     doc = session.scalar(
         select(Document)
         .where(Document.id == doc_id)
-        .options(selectinload(Document.panels).selectinload(Panel.results))
+        .options(
+            selectinload(Document.panels).selectinload(Panel.results),
+            selectinload(Document.studies).selectinload(Study.lesions),
+        )
     )
     if doc is None:
         raise HTTPException(404, "Документ не найден")
@@ -362,6 +374,9 @@ def review_page(request: Request, session: SessionDep, doc_id: int):
         except Exception:
             pages = 0  # покажем встроенный просмотрщик
     context = {"doc": doc, "next_id": next_id, "pages": pages}
+    if doc.kind == "petct":
+        context["foci"] = session.scalars(select(Focus).order_by(Focus.position)).all()
+        context["diffs"] = [d for st in doc.studies for d in pipeline.compare(session, st)]
     return templates.TemplateResponse(request, "review.html", context)
 
 
@@ -386,6 +401,8 @@ async def review_confirm(request: Request, session: SessionDep, doc_id: int):
     if doc.status != DocStatus.REVIEW:
         raise HTTPException(409, "Документ не ждёт проверки")
     form = await request.form()
+    if doc.kind == "petct":
+        _apply_petct_form(session, doc, form)
     for panel in doc.panels:
         for result in list(panel.results):
             key = f"r{result.id}"
@@ -403,6 +420,23 @@ async def review_confirm(request: Request, session: SessionDep, doc_id: int):
     next_id = form.get("next_id")
     target = f"/review/{int(next_id)}" if next_id and str(next_id).isdigit() else "/review"
     return RedirectResponse(f"{target}?done={doc.id}" if target == "/review" else target, 303)
+
+
+def _apply_petct_form(session: Session, doc: Document, form) -> None:
+    for st in doc.studies:
+        st.taken_on = _parse_date(str(form.get("s_date", ""))) or st.taken_on
+        st.response = str(form.get("s_response", "")).strip()[:200] or None
+        for lesion in list(st.lesions):
+            key = f"l{lesion.id}"
+            if form.get(f"{key}_drop"):
+                st.lesions.remove(lesion)
+                continue
+            size = str(form.get(f"{key}_size", lesion.raw_size or "")).strip()[:60]
+            suv = str(form.get(f"{key}_suv", lesion.raw_suv or "")).strip()[:30]
+            lesion.raw_size, lesion.dims = size or None, petct.dims(size)
+            lesion.raw_suv, lesion.suv = suv or None, petct.number(suv)
+            focus = str(form.get(f"{key}_focus", ""))
+            lesion.focus = session.get(Focus, int(focus)) if focus.isdigit() else None
 
 
 @app.get("/review/{doc_id}/page/{n}.png")

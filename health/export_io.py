@@ -14,10 +14,21 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from health import __version__
-from health.models import DocStatus, Document, Panel, Parameter, Result, utcnow
+from health.models import (
+    DocStatus,
+    Document,
+    Focus,
+    Lesion,
+    Panel,
+    Parameter,
+    Result,
+    Study,
+    utcnow,
+)
 
 FORMAT = "perkd-health-export"
-FORMAT_VERSION = 1
+# 2 — ПЭТ/КТ: очаги (foci) и исследования документов (studies)
+FORMAT_VERSION = 2
 
 _PARAM_FIELDS = (
     "name",
@@ -42,6 +53,10 @@ _RESULT_FIELDS = (
 )
 
 
+_STUDY_FIELDS = ("primary", "purpose", "glucose", "liver_suv", "pool_suv", "conclusion", "response")
+_LESION_FIELDS = ("position", "region", "name", "raw_size", "dims", "raw_suv", "suv", "unverified")
+
+
 class ImportError_(Exception):
     """Файл не подходит. Текст безопасно показывать."""
 
@@ -51,9 +66,13 @@ def export_all(session: Session) -> dict:
     docs = session.scalars(
         select(Document)
         .where(Document.status == DocStatus.CONFIRMED)
-        .options(selectinload(Document.panels).selectinload(Panel.results))
+        .options(
+            selectinload(Document.panels).selectinload(Panel.results),
+            selectinload(Document.studies).selectinload(Study.lesions),
+        )
         .order_by(Document.id)
     ).all()
+    foci = session.scalars(select(Focus).order_by(Focus.id)).all()
     code_of = {p.id: p.code for p in params}
     return {
         "format": FORMAT,
@@ -63,9 +82,11 @@ def export_all(session: Session) -> dict:
         "parameters": [
             {"code": p.code, **{f: getattr(p, f) for f in _PARAM_FIELDS}} for p in params
         ],
+        "foci": [{"id": f.id, "name": f.name, "position": f.position} for f in foci],
         "documents": [
             {
                 "sha256": d.sha256,
+                "kind": d.kind,
                 "template": d.template,
                 "title": d.title,
                 "size": d.size,
@@ -88,6 +109,17 @@ def export_all(session: Session) -> dict:
                         ],
                     }
                     for p in d.panels
+                ],
+                "studies": [
+                    {
+                        "taken_on": st.taken_on.isoformat() if st.taken_on else None,
+                        **{f: getattr(st, f) for f in _STUDY_FIELDS},
+                        "lesions": [
+                            {"focus": x.focus_id, **{f: getattr(x, f) for f in _LESION_FIELDS}}
+                            for x in st.lesions
+                        ],
+                    }
+                    for st in d.studies
                 ],
             }
             for d in docs
@@ -120,6 +152,18 @@ def import_all(session: Session, data: dict) -> tuple[int, int]:
                 setattr(param, f, item[f])
     session.flush()
 
+    # Очаги: по названию (у разных баз свои номера)
+    foci_by_name = {f.name: f for f in session.scalars(select(Focus))}
+    foci: dict = {}
+    for item in data.get("foci", []):
+        focus = foci_by_name.get(item.get("name"))
+        if focus is None:
+            focus = Focus(name=item.get("name") or "Очаг", position=item.get("position") or 0)
+            session.add(focus)
+            foci_by_name[focus.name] = focus
+        foci[item.get("id")] = focus
+    session.flush()
+
     known = set(session.scalars(select(Document.sha256)))
     added = skipped = 0
     for item in data.get("documents", []):
@@ -136,7 +180,22 @@ def import_all(session: Session, data: dict) -> tuple[int, int]:
             confirmed_at=_dt(item.get("confirmed_at")),
             has_file=False,
             sent_text=item.get("sent_text"),
+            kind=item.get("kind") or "labs",
         )
+        for st in item.get("studies", []):
+            study = Study(
+                taken_on=date.fromisoformat(st["taken_on"]) if st.get("taken_on") else None
+            )
+            for f in _STUDY_FIELDS:
+                if f in st:
+                    setattr(study, f, st[f])
+            for x in st.get("lesions", []):
+                lesion = Lesion(focus=foci.get(x.get("focus")))
+                for f in _LESION_FIELDS:
+                    if f in x:
+                        setattr(lesion, f, x[f])
+                study.lesions.append(lesion)
+            doc.studies.append(study)
         for p in item.get("panels", []):
             panel = Panel(
                 title=p.get("title") or "Исследование",

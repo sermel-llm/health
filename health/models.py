@@ -26,6 +26,9 @@ __all__ = [
     "Result",
     "Parameter",
     "LlmCall",
+    "Study",
+    "Lesion",
+    "Focus",
 ]
 
 
@@ -55,6 +58,8 @@ class Document(Base):
     # Контрольная сумма файла: повторная загрузка того же PDF узнаётся и после удаления оригинала
     sha256: Mapped[str] = mapped_column(String(64), unique=True)
     status: Mapped[DocStatus] = mapped_column(str_enum(DocStatus), default=DocStatus.QUEUED)
+    # labs — анализы; petct — протокол ПЭТ/КТ
+    kind: Mapped[str] = mapped_column(String(10), default="labs", server_default="labs")
     # emias / intermedicum / unknown — по виду бланка
     template: Mapped[str | None] = mapped_column(String(30))
     # Название для списка: первое исследование документа («Клинический анализ крови»)
@@ -71,6 +76,9 @@ class Document(Base):
 
     panels: Mapped[list["Panel"]] = relationship(
         back_populates="document", cascade="all, delete-orphan", order_by="Panel.position"
+    )
+    studies: Mapped[list["Study"]] = relationship(
+        back_populates="document", cascade="all, delete-orphan"
     )
 
 
@@ -148,3 +156,59 @@ class LlmCall(Base):
     ok: Mapped[bool] = mapped_column(Boolean, default=False)
     seconds: Mapped[float | None] = mapped_column(Float)
     error: Mapped[str | None] = mapped_column(String(300))
+
+
+class Focus(Base):
+    """Один и тот же очаг в разных исследованиях: «Образование переднего средостения»."""
+
+    __tablename__ = "focus"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+
+
+class Study(Base):
+    """Исследование ПЭТ/КТ из одного документа. Одна дата может прийти из двух источников
+    (центр и ЕМИАС): основное — подтверждённое первым, остальные — для сверки."""
+
+    __tablename__ = "study"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("document.id", ondelete="CASCADE"))
+    taken_on: Mapped[date | None] = mapped_column(Date)
+    primary: Mapped[bool] = mapped_column(Boolean, default=True)
+    purpose: Mapped[str | None] = mapped_column(String(120))
+    glucose: Mapped[float | None] = mapped_column(Float)
+    liver_suv: Mapped[float | None] = mapped_column(Float)
+    pool_suv: Mapped[float | None] = mapped_column(Float)
+    conclusion: Mapped[str | None] = mapped_column(Text)
+    # Оценка ответа, как в протоколе: «полный метаболический ответ 2DC», «Deauville 2»
+    response: Mapped[str | None] = mapped_column(String(200))
+
+    document: Mapped[Document] = relationship(back_populates="studies")
+    lesions: Mapped[list["Lesion"]] = relationship(
+        back_populates="study", cascade="all, delete-orphan", order_by="Lesion.position"
+    )
+
+
+class Lesion(Base):
+    """Очаг в одном исследовании: размеры и SUVmax как в протоколе."""
+
+    __tablename__ = "lesion"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    study_id: Mapped[int] = mapped_column(ForeignKey("study.id", ondelete="CASCADE"))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    focus_id: Mapped[int | None] = mapped_column(ForeignKey("focus.id"))
+    region: Mapped[str | None] = mapped_column(String(60))
+    name: Mapped[str] = mapped_column(String(300))
+    raw_size: Mapped[str | None] = mapped_column(String(60))
+    # Размеры в мм в порядке протокола (2 или 3 числа)
+    dims: Mapped[list[float]] = mapped_column(JSON, default=list)
+    raw_suv: Mapped[str | None] = mapped_column(String(30))
+    suv: Mapped[float | None] = mapped_column(Float)
+    unverified: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    study: Mapped[Study] = relationship(back_populates="lesions")
+    focus: Mapped[Focus | None] = relationship()

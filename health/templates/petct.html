@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}ПЭТ/КТ{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <h1>ПЭТ/КТ</h1>
+  <div class="desc">Очаги по исследованиям — по размерам и SUVmax из протоколов. Изменение — к первому исследованию.</div>
+</div></div>
+
+{% if not dyn.studies %}
+<section class="card panel"><div class="empty">Подтверждённых протоколов ПЭТ/КТ нет. <a href="/upload">Загрузить</a>.</div></section>
+{% else %}
+<section class="card panel">
+  <div class="panel-head"><h2>Исследования</h2><span class="count">{{ dyn.studies | length }}</span></div>
+  <div class="matrix-wrap">
+  <table class="matrix">
+    <tr><th class="name"></th>{% for d in dyn.dates %}<th class="r mono">{{ d | date }}</th>{% endfor %}</tr>
+    <tr><td class="name">Оценка ответа</td>{% for s in dyn.studies %}<td class="r">{{ s.response or "—" }}</td>{% endfor %}</tr>
+    <tr><td class="name">SUVmax печени / пула крови</td>{% for s in dyn.studies %}<td class="r mono">{{ s.liver_suv or "—" }} / {{ s.pool_suv or "—" }}</td>{% endfor %}</tr>
+    <tr><td class="name">Глюкоза, ммоль/л</td>{% for s in dyn.studies %}<td class="r mono">{{ s.glucose or "—" }}</td>{% endfor %}</tr>
+  </table>
+  </div>
+</section>
+
+{% for row in dyn.rows %}
+<section class="card panel">
+  <div class="panel-head"><h2>{{ row.focus.name }}</h2></div>
+  <table class="matrix">
+    <tr><th class="name">Дата</th><th class="r">Размеры, мм</th><th class="r">Объём*, см³</th><th class="r">Изменение</th><th class="r">SUVmax</th></tr>
+    {% for d in dyn.dates %}{% set c = row.cells.get(d) %}
+    <tr><td class="name mono">{{ d | date }}</td>
+      {% if c %}
+      <td class="r mono">{{ c.lesion.raw_size or "—" }}</td>
+      <td class="r mono">{{ "%.0f" | format(c.volume) if c.volume else "—" }}</td>
+      <td class="r mono">{{ c.change or "—" }}</td>
+      <td class="r mono">{{ c.lesion.raw_suv or "—" }}</td>
+      {% else %}<td class="r muted" colspan="4">не описан</td>{% endif %}
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endfor %}
+
+{% set model = dyn.model_data() %}
+{% if model %}
+<section class="card panel">
+  <div class="panel-head"><h2>3D-модель</h2><span class="spacer"></span>
+    <select id="focus" aria-label="Очаг">{% for f in model %}<option value="{{ loop.index0 }}">{{ f.name }}</option>{% endfor %}</select></div>
+  <div id="view" class="view3d"></div>
+  <div class="row ctrl3d" id="legend"></div>
+  <div class="row ctrl3d">
+    <button type="button" class="btn sm" data-v="front">Спереди</button>
+    <button type="button" class="btn sm" data-v="top">Сверху</button>
+    <button type="button" class="btn sm" data-v="side">Сбоку</button>
+    <button type="button" class="btn sm" data-v="iso">3D</button>
+  </div>
+  <p class="muted small">Условная модель: очаг — эллипсоид по размерам из протокола (передне-задний × поперечный × вертикальный).
+  Если в протоколе два размера, третий принят равным меньшему — такие отмечены «условно». Сетка — 1 см. Вращение — перетаскиванием, масштаб — колесом.
+  * Объём — по формуле эллипсоида (a·b·c·π/6), это приближение. Модель не заменяет снимки и заключение врача.</p>
+</section>
+<script src="/static/three.min.js?v={{ app_version }}"></script>
+<script id="model-data" type="application/json">{{ model | tojson }}</script>
+<script src="/static/petct3d.js?v={{ app_version }}"></script>
+{% endif %}
+{% endif %}
+{% endblock %}

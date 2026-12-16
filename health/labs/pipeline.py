@@ -13,7 +13,7 @@ import time
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from health import storage
+from health import petct, storage
 from health.labs import dictionary, sensitive, values
 from health.labs.extract import GENERIC_TITLE, detect, extract, pdf_column_pages, pdf_pages, render
 from health.labs.llm import (
@@ -25,7 +25,18 @@ from health.labs.llm import (
     calls_today,
     parse_reply,
 )
-from health.models import DocStatus, Document, LlmCall, Panel, Parameter, Result, utcnow
+from health.models import (
+    DocStatus,
+    Document,
+    Focus,
+    Lesion,
+    LlmCall,
+    Panel,
+    Parameter,
+    Result,
+    Study,
+    utcnow,
+)
 from health.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -38,6 +49,8 @@ TEMPLATE_LABELS = {
     "invitro": "Инвитро",
     "unknown": "неизвестный бланк",
     "scan": "скан без текста",
+    "petct-emias": "ПЭТ/КТ · ЕМИАС",
+    "petct-center": "ПЭТ/КТ · медцентр",
 }
 
 
@@ -79,6 +92,8 @@ def process(session: Session, doc: Document, backend: Backend | None) -> None:
         doc.status, doc.problem = DocStatus.ERROR, "PDF не читается"
         session.commit()
         return
+    if petct.is_petct(pages):
+        return _process_petct(session, doc, backend, pages)
     if detect(pages) in ("invitro", "unknown"):
         # Незнакомая вёрстка: восстановить столбцы таблицы по положению слов
         try:
@@ -170,6 +185,148 @@ def process(session: Session, doc: Document, backend: Backend | None) -> None:
     session.commit()
 
 
+def _ask(session: Session, doc: Document, backend: Backend | None, system: str, prompt: str):
+    """Общий вызов Claude с лимитом и учётом. None — не вышло (статус документа уже выставлен)."""
+    settings = get_settings()
+    if backend is None:
+        doc.status, doc.problem = DocStatus.ERROR, "Claude выключен или не установлен на сервере."
+        session.commit()
+        return None
+    if calls_today(session) >= settings.llm_daily_limit:
+        doc.status = DocStatus.QUEUED
+        doc.problem = (
+            f"Дневной лимит Claude ({settings.llm_daily_limit}) исчерпан — продолжу завтра."
+        )
+        session.commit()
+        return None
+    started = time.monotonic()
+    call = LlmCall(document_id=doc.id)
+    session.add(call)
+    try:
+        reply = backend.ask(system, prompt)
+    except LlmAuthError as e:
+        call.error, call.seconds = str(e)[:300], time.monotonic() - started
+        doc.status, doc.problem = DocStatus.QUEUED, str(e)
+        session.commit()
+        return None
+    except LlmError as e:
+        call.error, call.seconds = str(e)[:300], time.monotonic() - started
+        doc.status, doc.problem = DocStatus.ERROR, str(e)
+        session.commit()
+        return None
+    call.ok, call.seconds = True, time.monotonic() - started
+    return reply
+
+
+def _process_petct(session: Session, doc: Document, backend, pages: list[str]) -> None:
+    doc.kind = "petct"
+    proto = petct.extract(pages)
+    if proto is None or not proto.body:
+        return _blocked(session, doc, "Тело протокола ПЭТ/КТ не найдено: незнакомый бланк.")
+    doc.template = proto.template
+    sent = proto.text
+    kinds = sensitive.find(sent + "\n" + (proto.purpose or ""), get_settings().owner_name_list)
+    if kinds:
+        return _blocked(
+            session,
+            doc,
+            "В тексте протокола похоже на личные данные ("
+            + ", ".join(dict.fromkeys(kinds))
+            + "). Документ не отправлен в Claude.",
+        )
+    doc.sent_text = sent
+    reply = _ask(session, doc, backend, petct.SYSTEM_PROMPT, petct.PROMPT.format(text=sent))
+    if reply is None:
+        return
+    try:
+        parsed = petct.parse_reply(reply, sent)
+    except LlmError as e:
+        doc.status, doc.problem = DocStatus.ERROR, str(e)
+        session.commit()
+        return
+    doc.studies.clear()
+    study = Study(
+        taken_on=proto.taken_on,
+        purpose=proto.purpose[:120] if proto.purpose else None,
+        glucose=proto.glucose,
+        liver_suv=proto.liver_suv,
+        pool_suv=proto.pool_suv,
+        conclusion=parsed.conclusion,
+        response=parsed.response,
+    )
+    for n, f in enumerate(parsed.lesions, 1):
+        study.lesions.append(
+            Lesion(
+                position=n,
+                region=f.region,
+                name=f.name,
+                raw_size=f.size,
+                dims=f.dims,
+                raw_suv=f.suv,
+                suv=petct.number(f.suv),
+                unverified=f.unverified,
+            )
+        )
+    doc.studies.append(study)
+    doc.title = "ПЭТ/КТ" + (f" · {proto.purpose}" if proto.purpose else "")
+    doc.title = doc.title[:200]
+    doc.status = DocStatus.REVIEW
+    problems = []
+    unverified = sum(lesion.unverified for lesion in study.lesions)
+    if unverified:
+        problems.append(f"Очагов с числами не дословно из протокола: {unverified} — сверьте.")
+    if proto.taken_on is None:
+        problems.append("Дата исследования не найдена — укажите её.")
+    twin = primary_study(session, proto.taken_on, doc.id)
+    if twin is not None:
+        problems.append(
+            f"Исследование за эту дату уже есть (документ №{twin.document_id}). Этот документ "
+            "сохранится вторым источником — для сверки, в динамику не пойдёт."
+        )
+    doc.problem = " ".join(problems) or None
+    session.commit()
+
+
+def primary_study(session: Session, taken_on, exclude_doc: int | None = None) -> Study | None:
+    if taken_on is None:
+        return None
+    query = (
+        select(Study)
+        .join(Document)
+        .where(
+            Document.status == DocStatus.CONFIRMED,
+            Study.taken_on == taken_on,
+            Study.primary.is_(True),
+        )
+    )
+    if exclude_doc is not None:
+        query = query.where(Document.id != exclude_doc)
+    return session.scalar(query.limit(1))
+
+
+def compare(session: Session, study: Study) -> list[str]:
+    """Расхождения второго источника с основным: очаги, размеры, SUV."""
+    main = primary_study(session, study.taken_on, study.document_id)
+    if main is None or main.id == study.id:
+        return []
+    by_focus = {x.focus_id: x for x in main.lesions if x.focus_id}
+    out = []
+    for lesion in study.lesions:
+        focus_id = lesion.focus_id or petct.suggest(session, lesion.name, study.taken_on)
+        other = by_focus.get(focus_id) if focus_id else None
+        if other is None:
+            out.append(f"«{lesion.name}» — нет в основном источнике")
+            continue
+        if lesion.dims != other.dims or lesion.suv != other.suv:
+            out.append(
+                f"«{lesion.name}»: {lesion.raw_size or '—'}, SUV {lesion.raw_suv or '—'} "
+                f"против {other.raw_size or '—'}, SUV {other.raw_suv or '—'}"
+            )
+    mine = {x.focus_id or petct.suggest(session, x.name, study.taken_on) for x in study.lesions}
+    out += [f"«{x.name}» — нет в этом источнике" for x in main.lesions if x.focus_id not in mine]
+    return out
+
+
 def _fingerprint(panel: Panel) -> tuple:
     rows = sorted(
         (dictionary.normalize(r.raw_name), r.raw_value.replace(" ", "")) for r in panel.results
@@ -215,6 +372,20 @@ def update_result(result: Result, name: str, value: str, unit: str, ref: str) ->
 
 def confirm(session: Session, doc: Document) -> None:
     """Данные проверены: незнакомые показатели — в справочник, оригинал — удалить."""
+    for study in doc.studies:
+        main = primary_study(session, study.taken_on, doc.id)
+        study.primary = main is None or petct.choose_primary([main, study]) is study
+        if main is not None and study.primary:
+            main.primary = False
+        top = session.scalar(select(Focus.position).order_by(Focus.position.desc()).limit(1))
+        for lesion in study.lesions:
+            if lesion.focus is None and not getattr(lesion, "new_focus", False):
+                found = petct.suggest(session, lesion.name, study.taken_on)
+                lesion.focus = session.get(Focus, found) if found else None
+            if lesion.focus is None:
+                top = (top or 0) + 1
+                lesion.focus = Focus(name=lesion.name, position=top)
+                session.add(lesion.focus)
     for panel in doc.panels:
         urine = dictionary.is_urine(panel.title)
         for result in panel.results:

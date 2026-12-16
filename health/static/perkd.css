@@ -490,3 +490,10 @@ table.matrix sup { color: var(--muted); font-size: 10px; margin-left: 2px; }
 /* Флажки и переключатели в виде «чипов» (форма отчёта) */
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 13px; font-weight: 400; cursor: pointer; }
 .chip:has(input:checked) { border-color: var(--fg); background: var(--subtle); }
+
+/* ПЭТ/КТ */
+.view3d { width: 100%; height: 440px; border: 1px solid var(--border); border-radius: var(--radius); cursor: grab; touch-action: none; overflow: hidden; }
+.ctrl3d { gap: 12px; flex-wrap: wrap; margin: 10px 0; font-size: 13px; }
+.ctrl3d .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+p.conclusion { white-space: pre-wrap; font-size: 13px; }
+input.wide { width: 100%; }

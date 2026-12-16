@@ -66,7 +66,9 @@
 
   <section class="card panel">
     <div class="panel-head"><h2>Распознано</h2></div>
-    {% if doc.panels %}
+    {% if doc.kind == "petct" %}
+      {% include "_petct_review.html" %}
+    {% elif doc.panels %}
     <form method="post" action="/review/{{ doc.id }}/confirm" id="confirm-form">
       <input type="hidden" name="next_id" value="{{ next_id or '' }}">
       {% for panel in doc.panels %}

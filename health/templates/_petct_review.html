@@ -1,0 +1,48 @@
+{# Проверка протокола ПЭТ/КТ: дата, очаги (связь с очагами прошлых исследований), заключение #}
+{% set editable = doc.status.value == "review" %}
+{% for st in doc.studies %}
+<form method="post" action="/review/{{ doc.id }}/confirm" id="confirm-form">
+  <input type="hidden" name="next_id" value="{{ next_id or '' }}">
+  <div class="panel-sub row">
+    <label>Дата исследования
+      {% if editable %}<input type="date" name="s_date" value="{{ st.taken_on.isoformat() if st.taken_on else '' }}" required>
+      {% else %}<strong>{{ st.taken_on | date }}</strong>{% endif %}</label>
+    {% if st.purpose %}<span class="muted">· {{ st.purpose }}</span>{% endif %}
+  </div>
+  <div class="muted small">
+    {% if st.liver_suv %}SUVmax печени {{ st.liver_suv }} · {% endif %}
+    {% if st.pool_suv %}пула крови {{ st.pool_suv }} · {% endif %}
+    {% if st.glucose %}глюкоза {{ st.glucose }} ммоль/л{% endif %}
+  </div>
+  {% if diffs %}
+  <div class="notice warn">{{ icon("triangle-alert") }}<span>Расхождения с основным источником:<br>{{ diffs | join("<br>" | safe) }}</span></div>
+  {% endif %}
+  <table class="results">
+    <tr><th>Очаг</th><th>Размер</th><th>SUVmax</th><th title="Не сохранять строку">✕</th></tr>
+    {% for l in st.lesions %}
+    {% set k = "l" ~ l.id %}
+    <tr class="{{ 'flag-high' if l.unverified }}">
+      <td>
+        <div class="name">{{ l.name }}</div>
+        <div class="sub">{{ l.region or "" }}</div>
+        {% if editable %}
+        <select name="{{ k }}_focus" aria-label="Это тот же очаг, что">
+          {% set sug = suggested.get(l.id) %}
+          <option value="new" {% if not sug %}selected{% endif %}>новый очаг</option>
+          {% for f in foci %}<option value="{{ f.id }}" {% if sug == f.id %}selected{% endif %}>= {{ f.name }}</option>{% endfor %}
+        </select>
+        {% elif l.focus %}<div class="sub">очаг: {{ l.focus.name }}</div>{% endif %}
+      </td>
+      <td>{% if editable %}<input name="{{ k }}_size" value="{{ l.raw_size or '' }}" aria-label="Размер">{% else %}{{ l.raw_size or "—" }}{% endif %}</td>
+      <td>{% if editable %}<input name="{{ k }}_suv" value="{{ l.raw_suv or '' }}" class="num" aria-label="SUVmax">{% else %}{{ l.raw_suv or "—" }}{% endif %}</td>
+      <td>{% if editable %}<input type="checkbox" name="{{ k }}_drop" value="1" aria-label="Не сохранять">{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <div class="panel-sub"><strong>Оценка ответа</strong></div>
+  {% if editable %}<input name="s_response" value="{{ st.response or '' }}" class="wide" aria-label="Оценка ответа">
+  {% else %}<p>{{ st.response or "—" }}</p>{% endif %}
+  <div class="panel-sub"><strong>Заключение</strong></div>
+  <p class="conclusion">{{ st.conclusion or "—" }}</p>
+</form>
+{% endfor %}

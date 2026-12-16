@@ -22,7 +22,7 @@
       <div class="meta">Пациент: <span class="blank">&nbsp;</span></div>
     </header>
 
-    {% if r.empty %}
+    {% if r.empty and not (dyn and dyn.studies) %}
       <p class="muted">За выбранный период подтверждённых анализов по выбранным группам нет.</p>
     {% endif %}
 
@@ -57,6 +57,31 @@
     </section>
     {% endfor %}
 
+    {% if dyn and dyn.studies %}
+    {% for dates in dyn.date_chunks %}
+    <section class="report-group">
+      <h2>ПЭТ/КТ{% if not loop.first %}, продолжение{% endif %}</h2>
+      <div class="report-table-wrap">
+      <table class="report-table">
+        <thead><tr><th class="name">Очаг</th>{% for d in dates %}<th class="r">{{ d | short_date }}<br><span class="muted">размер, мм · SUVmax</span></th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for row in dyn.rows %}
+          <tr><td class="name">{{ row.focus.name }}</td>
+          {% for d in dates %}{% set c = row.cells.get(d) %}
+            {% if c %}<td class="r v">{{ c.lesion.raw_size or "—" }} · {{ c.lesion.raw_suv or "—" }}{% if c.change %}<br><span class="muted">{{ c.change }}</span>{% endif %}</td>
+            {% else %}<td class="r empty">—</td>{% endif %}
+          {% endfor %}</tr>
+        {% endfor %}
+        {% set sts = dyn.studies | selectattr("taken_on", "in", dates) | list %}
+          <tr><td class="name">Оценка ответа</td>{% for s in sts %}<td class="r text">{{ s.response or "—" }}</td>{% endfor %}</tr>
+          <tr><td class="name">SUVmax печени / пула крови</td>{% for s in sts %}<td class="r">{{ s.liver_suv or "—" }} / {{ s.pool_suv or "—" }}</td>{% endfor %}</tr>
+        </tbody>
+      </table>
+      </div>
+    </section>
+    {% endfor %}
+    {% endif %}
+
     {% if r.charts %}
     <section class="report-group">
       <h2>Динамика показателей под наблюдением</h2>
@@ -73,6 +98,7 @@
 
     <footer class="report-foot">
       ↑↓ — значение выше или ниже нормы. Норма — по последнему анализу ЕМИАС, если он есть по показателю, иначе с бланка лаборатории.
+      {% if dyn and dyn.studies %}ПЭТ/КТ: размеры и SUVmax — из протоколов, изменение — к первому исследованию периода (объём эллипсоида или площадь по двум размерам). {% endif %}
       Значения перенесены из бланков ЕМИАС и лабораторий и проверены владельцем. Отчёт — не медицинское заключение.
       Сформировано perkd/health {{ app_version }}.
     </footer>

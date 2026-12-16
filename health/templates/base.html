@@ -17,6 +17,7 @@
     <nav class="tabs">
       <a href="/" {% if path == "/" %}class="on"{% endif %}>Сводка</a>
       <a href="/labs" {% if path.startswith("/labs") %}class="on"{% endif %}>Показатели</a>
+      <a href="/petct" {% if path.startswith("/petct") %}class="on"{% endif %}>ПЭТ/КТ</a>
       <a href="/report" {% if path.startswith("/report") %}class="on"{% endif %}>Для врача</a>
       <a href="/upload" {% if path == "/upload" %}class="on"{% endif %}>Загрузка</a>
       {% set rc = review_count(request) %}

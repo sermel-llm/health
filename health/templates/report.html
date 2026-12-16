@@ -42,10 +42,10 @@
         {% for row in g.rows if row.has_any(dates) %}{% set s = row.series %}{% set last = s.latest %}
           <tr>
             <td class="name">{{ s.parameter.name }}{% if s.parameter.short %} <span class="muted">{{ s.parameter.short }}</span>{% endif %}</td>
-            <td class="unit">{{ last.result.unit or "" }}</td>
-            <td class="ref">{{ s.ref_text_of(last) }}</td>
+            <td class="unit">{{ last.result.unit | unit }}</td>
+            <td class="ref">{{ s.ref_text_of(last) | ref }}</td>
             {% for d in dates %}{% set p = row.cells.get(d) %}
-              {% if p %}{% set f = s.flag_of(p) %}<td class="r v {{ 'bad' if f }} {{ 'text' if p.value is none }}">{{ p.result.raw_value }}{% if f == "low" %}↓{% elif f == "high" %}↑{% endif %}</td>
+              {% if p %}{% set f = s.flag_of(p) %}<td class="r v {{ 'bad' if f }} {{ 'text' if p.value is none }}">{{ p.result.raw_value | num }}{% if f == "low" %}↓{% elif f == "high" %}↑{% endif %}</td>
               {% else %}<td class="r empty">—</td>{% endif %}
             {% endfor %}
           </tr>
@@ -88,7 +88,7 @@
       <div class="sparks">
       {% for row in r.charts %}{% set svg = sparkline(row) %}{% if svg %}
         <figure class="spark-card">
-          <figcaption>{{ row.series.parameter.name }}{% if row.series.main_ref %} <span class="muted">норма {{ row.series.main_ref.text }}</span>{% endif %}</figcaption>
+          <figcaption>{{ row.series.parameter.name }}{% if row.series.main_ref %} <span class="muted">норма {{ row.series.main_ref.text | ref }}</span>{% endif %}</figcaption>
           {{ svg }}
         </figure>
       {% endif %}{% endfor %}

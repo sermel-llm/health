@@ -126,15 +126,65 @@ def page_count(data: bytes) -> int:
     return len(pdfium.PdfDocument(data))
 
 
-def page_png(data: bytes, index: int, scale: float = 3.0) -> bytes:
-    """Страница PDF картинкой: на экране проверки она читается лучше встроенного просмотрщика."""
+def personal_boxes(data: bytes, index: int, owner_names: list[str]) -> list[tuple]:
+    """Где на странице личные данные (в пунктах PDF): строки с полями и номерами
+    (sensitive.PATTERNS) целиком и отдельные слова из ФИО владельца."""
+    import pdfplumber
+
+    from health.labs import sensitive
+
+    name_parts = {
+        part
+        for name in owner_names
+        for part in re.findall(r"\w+", sensitive._norm(name))
+        if len(part) >= 3
+    }
+    boxes = []
+    with pdfplumber.open(io.BytesIO(data)) as pdf:
+        words = pdf.pages[index].extract_words(keep_blank_chars=False, use_text_flow=False)
+    lines: dict[int, list] = {}
+    for w in words:
+        lines.setdefault(round(w["top"] / 3), []).append(w)
+    for line in lines.values():
+        text = " ".join(w["text"] for w in line)
+        if any(pattern.search(text) for _, pattern in sensitive.PATTERNS):
+            boxes.append(
+                (
+                    min(w["x0"] for w in line),
+                    min(w["top"] for w in line),
+                    max(w["x1"] for w in line),
+                    max(w["bottom"] for w in line),
+                )
+            )
+            continue
+        for w in line:
+            if set(re.findall(r"\w+", sensitive._norm(w["text"]))) & name_parts:
+                boxes.append((w["x0"], w["top"], w["x1"], w["bottom"]))
+    return boxes
+
+
+def page_png(
+    data: bytes, index: int, scale: float = 3.0, mask_names: list[str] | None = None
+) -> bytes:
+    """Страница PDF картинкой: на экране проверки она читается лучше встроенного просмотрщика.
+    mask_names не None — личные данные закрыты плашками (см. personal_boxes)."""
     import pypdfium2 as pdfium
+    from PIL import ImageDraw
 
     pdf = pdfium.PdfDocument(data)
     if not 0 <= index < len(pdf):
         raise IndexError(index)
+    image = pdf[index].render(scale=scale).to_pil()
+    if mask_names is not None:
+        draw = ImageDraw.Draw(image)
+        pad = 2
+        for x0, top, x1, bottom in personal_boxes(data, index, mask_names):
+            draw.rectangle(
+                (x0 * scale - pad, top * scale - pad, x1 * scale + pad, bottom * scale + pad),
+                fill=(40, 40, 40),
+            )
     buf = io.BytesIO()
-    pdf[index].render(scale=scale).to_pil().save(buf, "PNG", optimize=True)
+    image.save(buf, "PNG", optimize=True)
     return buf.getvalue()
 
 

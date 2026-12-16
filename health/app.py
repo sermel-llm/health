@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
@@ -108,6 +109,29 @@ def fmt_date(value) -> str:
 
 
 templates.env.filters["date"] = fmt_date
+_DECIMAL = re.compile(r"^([<>≤≥]?\s*-?\d+)\.(\d+)$")
+# единицы с бланков, которые не помещаются в строку таблицы
+_UNITS = {
+    "количество/мкл": "/мкл",
+    "количество в п/зр": "в п/зр",
+    "нормализованное отношение": "",
+    "единицы ph": "",
+}
+
+
+def fmt_num(value) -> str:
+    """Число с бланка — с десятичной запятой (4.20 → 4,20); текст как есть."""
+    text = "" if value is None else str(value).strip()
+    return _DECIMAL.sub(r"\1,\2", text)
+
+
+def fmt_unit(unit) -> str:
+    return _UNITS.get((unit or "").strip().lower(), unit or "")
+
+
+templates.env.filters["num"] = fmt_num
+templates.env.filters["unit"] = fmt_unit
+templates.env.filters["ref"] = lambda text: re.sub(r"(\d)\.(\d)", r"\1,\2", text) if text else text
 templates.env.filters["short_date"] = lambda d: d.strftime("%d.%m.%y") if d else "—"
 templates.env.globals.update(
     icon=icon,
@@ -477,12 +501,13 @@ def _apply_petct_form(session: Session, doc: Document, form) -> None:
 
 
 @app.get("/review/{doc_id}/page/{n}.png")
-def review_page_image(session: SessionDep, doc_id: int, n: int):
+def review_page_image(session: SessionDep, doc_id: int, n: int, full: bool = False):
     doc = _doc(session, doc_id)
     if not doc.has_file or not storage.exists(doc.sha256):
         raise HTTPException(404, "Оригинал удалён после проверки")
     try:
-        png = page_png(storage.load(doc.sha256), n - 1)
+        names = None if full else get_settings().owner_name_list
+        png = page_png(storage.load(doc.sha256), n - 1, mask_names=names)
     except IndexError:
         raise HTTPException(404, "Нет такой страницы") from None
     return Response(png, media_type="image/png", headers={"Cache-Control": "no-store"})

@@ -254,7 +254,6 @@ def _process_petct(session: Session, doc: Document, backend, pages: list[str]) -
         conclusion=parsed.conclusion,
         response=parsed.response,
     )
-    foci = list(session.scalars(select(Focus).order_by(Focus.position)))
     for n, f in enumerate(parsed.lesions, 1):
         study.lesions.append(
             Lesion(
@@ -266,7 +265,6 @@ def _process_petct(session: Session, doc: Document, backend, pages: list[str]) -
                 raw_suv=f.suv,
                 suv=petct.number(f.suv),
                 unverified=f.unverified,
-                focus=petct.best_focus(f.name, foci),
             )
         )
     doc.studies.append(study)
@@ -314,7 +312,8 @@ def compare(session: Session, study: Study) -> list[str]:
     by_focus = {x.focus_id: x for x in main.lesions if x.focus_id}
     out = []
     for lesion in study.lesions:
-        other = by_focus.get(lesion.focus_id) if lesion.focus_id else None
+        focus_id = lesion.focus_id or petct.suggest(session, lesion.name, study.taken_on)
+        other = by_focus.get(focus_id) if focus_id else None
         if other is None:
             out.append(f"«{lesion.name}» — нет в основном источнике")
             continue
@@ -323,7 +322,7 @@ def compare(session: Session, study: Study) -> list[str]:
                 f"«{lesion.name}»: {lesion.raw_size or '—'}, SUV {lesion.raw_suv or '—'} "
                 f"против {other.raw_size or '—'}, SUV {other.raw_suv or '—'}"
             )
-    mine = {x.focus_id for x in study.lesions}
+    mine = {x.focus_id or petct.suggest(session, x.name, study.taken_on) for x in study.lesions}
     out += [f"«{x.name}» — нет в этом источнике" for x in main.lesions if x.focus_id not in mine]
     return out
 
@@ -374,9 +373,15 @@ def update_result(result: Result, name: str, value: str, unit: str, ref: str) ->
 def confirm(session: Session, doc: Document) -> None:
     """Данные проверены: незнакомые показатели — в справочник, оригинал — удалить."""
     for study in doc.studies:
-        study.primary = primary_study(session, study.taken_on, doc.id) is None
+        main = primary_study(session, study.taken_on, doc.id)
+        study.primary = main is None or petct.choose_primary([main, study]) is study
+        if main is not None and study.primary:
+            main.primary = False
         top = session.scalar(select(Focus.position).order_by(Focus.position.desc()).limit(1))
         for lesion in study.lesions:
+            if lesion.focus is None and not getattr(lesion, "new_focus", False):
+                found = petct.suggest(session, lesion.name, study.taken_on)
+                lesion.focus = session.get(Focus, found) if found else None
             if lesion.focus is None:
                 top = (top or 0) + 1
                 lesion.focus = Focus(name=lesion.name, position=top)

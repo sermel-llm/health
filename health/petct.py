@@ -218,6 +218,97 @@ def best_focus(name: str, foci: list) -> object | None:
     return None
 
 
+def suggest(session, name: str, taken_on: date | None) -> int | None:
+    """Очаг, с которым связать находку: сравнивается со всеми названиями, под которыми очаг уже
+    встречался; при равенстве — тот, что описан позже (переименованный конгломерат «живёт» в
+    последних протоколах). Если за эту дату уже есть подтверждённый протокол, это второй
+    источник: ищем только среди его очагов, и название должно совпасть почти точно."""
+    from sqlalchemy import select
+
+    from health.models import DocStatus, Document, Lesion, Study
+
+    rows = session.execute(
+        select(Lesion.focus_id, Lesion.name, Study.taken_on)
+        .join(Study)
+        .join(Document)
+        .where(Document.status == DocStatus.CONFIRMED, Lesion.focus_id.is_not(None))
+    ).all()
+    best: dict[int, tuple[float, date]] = {}
+    same_day: dict[int, float] = {}
+    for focus_id, lesion_name, day in rows:
+        score = similarity(name, lesion_name)
+        if taken_on is not None and day == taken_on:
+            same_day[focus_id] = max(same_day.get(focus_id, 0), score)
+            continue
+        old = best.get(focus_id, (0.0, date.min))
+        best[focus_id] = (max(old[0], score), max(old[1], day or date.min))
+    if same_day:  # второй источник за ту же дату: ищем только среди очагов основного
+        focus_id, score = max(same_day.items(), key=lambda x: x[1])
+        return focus_id if score >= 0.6 else None
+    if not best:
+        return None
+    focus_id, (score, _) = max(best.items(), key=lambda x: (round(x[1][0], 3), x[1][1]))
+    return focus_id if score >= 0.4 else None
+
+
+def merge(session, source_id: int, target_id: int) -> None:
+    """Очаг source — это тот же очаг, что target: перенести описания, source удалить."""
+    from sqlalchemy import update
+
+    from health.models import Focus, Lesion
+
+    if source_id == target_id:
+        return
+    source, target = session.get(Focus, source_id), session.get(Focus, target_id)
+    if source is None or target is None:
+        return
+    session.execute(update(Lesion).where(Lesion.focus_id == source_id).values(focus_id=target_id))
+    session.delete(source)
+    session.commit()
+
+
+def repair(session) -> None:
+    """При запуске: протокол центра — основной за свою дату; очаги второго источника — те же,
+    что у основного (по точному названию). Исправляет подтверждённое до 1.1.0-фикса."""
+    from sqlalchemy import select
+
+    from health.models import DocStatus, Document, Focus, Study
+
+    studies = session.scalars(
+        select(Study).join(Document).where(Document.status == DocStatus.CONFIRMED)
+    ).all()
+    by_day: dict = {}
+    for st in studies:
+        if st.taken_on:
+            by_day.setdefault(st.taken_on, []).append(st)
+    for group in by_day.values():
+        main = choose_primary(group)
+        for st in group:
+            st.primary = st is main
+        names = {_norm(x.name): x.focus_id for x in main.lesions if x.focus_id}
+        for st in group:
+            if st is main:
+                continue
+            for lesion in st.lesions:
+                target = names.get(_norm(lesion.name))
+                if target and lesion.focus_id != target:
+                    old = lesion.focus_id
+                    lesion.focus_id = target
+                    session.flush()
+                    if old and not any(x.focus_id == old for s in studies for x in s.lesions):
+                        session.delete(session.get(Focus, old))
+    session.commit()
+
+
+def _norm(name: str) -> str:
+    return " ".join(sorted(_stems(name)))
+
+
+def choose_primary(group: list):
+    """Из протоколов одной даты: протокол центра (в нём больше данных), иначе — первый."""
+    return min(group, key=lambda st: (st.document.template != "petct-center", st.id))
+
+
 def volume(d: list[float]) -> float | None:
     """Объём эллипсоида, см³ — только при трёх размерах."""
     if len(d) < 3:
@@ -279,7 +370,8 @@ class Dynamics:
                 )
             if items:
                 out.append({"name": row.focus.name, "items": items})
-        return out
+        # Сначала — очаги с самой длинной историей: их динамику и смотрят
+        return sorted(out, key=lambda f: -len(f["items"]))
 
 
 def _change(first: list[float], now: list[float]) -> str | None:

@@ -131,9 +131,9 @@ def test_confirm_links_foci_and_second_source(isolated, pages):
             ),
             b"%PDF petct 2",
         )
-        # Узнал очаги по названию
-        assert all(x.focus_id for x in later.studies[0].lesions)
         pipeline.confirm(session, later)
+        # Узнал очаги по названию при подтверждении — новых не завёл
+        assert session.query(Focus).count() == 2
 
         # Тот же июнь из ЕМИАС — второй источник
         pages["pages"] = [samples.PETCT_EMIAS]
@@ -141,7 +141,8 @@ def test_confirm_links_foci_and_second_source(isolated, pages):
         assert "вторым источником" in twin.problem
         assert pipeline.compare(session, twin.studies[0]) == []
         pipeline.confirm(session, twin)
-        assert twin.studies[0].primary is False
+        # Основной за июнь — протокол центра, даже подтверждённый раньше ЕМИАС
+        assert twin.studies[0].primary is False and session.query(Focus).count() == 2
 
         dyn = petct.dynamics(session)
         assert [str(d) for d in dyn.dates] == ["2026-06-10", "2026-09-02"]
@@ -198,3 +199,63 @@ def test_export_import_roundtrip(isolated, pages):
         assert import_all(session, data) == (1, 0)
         dyn = petct.dynamics(session)
         assert len(dyn.rows) == 2 and dyn.rows[0].focus.name.startswith("Образование")
+
+
+def test_all_uploaded_before_confirm_still_links(isolated, pages):
+    """Как на DEV: шесть файлов распознаны разом, подтверждены потом — по одному."""
+    with isolated() as session:
+        june = run(session, FakeClaude(reply()), b"%PDF 1")
+        pages["pages"] = [samples.PETCT_CENTER_LATER]
+        sept = run(
+            session,
+            FakeClaude(
+                {
+                    "lesions": [
+                        {
+                            "name": "Образование переднего средостения",
+                            "size": "22*75*93мм",
+                            "suv": "1,2",
+                        },
+                        {"name": "Паратрахеальные лимфоузлы", "size": "22*41мм", "suv": "1,2"},
+                    ]
+                }
+            ),
+            b"%PDF 2",
+        )
+        pages["pages"] = [samples.PETCT_EMIAS]
+        emias_june = run(session, FakeClaude(reply()), b"%PDF 3")
+        # ЕМИАС подтверждён первым — но основным станет центр
+        pipeline.confirm(session, emias_june)
+        pipeline.confirm(session, june)
+        pipeline.confirm(session, sept)
+        assert session.query(Focus).count() == 2
+        assert {(s.document.template, s.primary) for s in session.query(Study)} == {
+            ("petct-emias", False),
+            ("petct-center", True),
+        }
+        dyn = petct.dynamics(session)
+        assert [len(r.cells) for r in dyn.rows] == [2, 2]
+
+
+def test_repair_and_merge(isolated, pages):
+    with isolated() as session:
+        pages["pages"] = [samples.PETCT_EMIAS]
+        emias = run(session, FakeClaude(reply()), b"%PDF 3")
+        pages["pages"] = [samples.PETCT_CENTER]
+        center = run(session, FakeClaude(reply()), b"%PDF 1")
+        for doc in (emias, center):
+            for lesion in doc.studies[0].lesions:
+                lesion.new_focus = True  # как было до исправления: всё — новые очаги
+            pipeline.confirm(session, doc)
+        emias.studies[0].primary, center.studies[0].primary = True, False
+        session.commit()
+        assert session.query(Focus).count() == 4
+        petct.repair(session)
+        assert session.query(Focus).count() == 2
+        assert center.studies[0].primary and not emias.studies[0].primary
+        a, b = [f.id for f in session.query(Focus)]
+    client = TestClient(app)
+    assert "Объединить" in client.get("/petct").text
+    client.post("/petct/merge", data={"source": b, "target": str(a)})
+    with isolated() as session:
+        assert session.query(Focus).count() == 1

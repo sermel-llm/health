@@ -23,7 +23,17 @@
 
 {% for row in dyn.rows %}
 <section class="card panel">
-  <div class="panel-head"><h2>{{ row.focus.name }}</h2></div>
+  <div class="panel-head"><h2>{{ row.focus.name }}</h2><span class="spacer"></span>
+    {% if dyn.rows | length > 1 %}
+    <form method="post" action="/petct/merge" class="row">
+      <input type="hidden" name="source" value="{{ row.focus.id }}">
+      <select name="target" aria-label="Это тот же очаг, что">
+        <option value="">это тот же очаг, что…</option>
+        {% for other in dyn.rows if other.focus.id != row.focus.id %}<option value="{{ other.focus.id }}">{{ other.focus.name }} ({{ other.cells.keys() | map("short_date") | join(", ") }})</option>{% endfor %}
+      </select>
+      <button class="btn sm">Объединить</button>
+    </form>
+    {% endif %}</div>
   <table class="matrix">
     <tr><th class="name">Дата</th><th class="r">Размеры, мм</th><th class="r">Объём*, см³</th><th class="r">Изменение</th><th class="r">SUVmax</th></tr>
     {% for d in dyn.dates %}{% set c = row.cells.get(d) %}

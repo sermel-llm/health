@@ -41,6 +41,7 @@ async def lifespan(_app: FastAPI):
     with SessionLocal() as session:
         dictionary.sync_dictionary(session)
         dictionary.rematch_auto(session)
+        petct.repair(session)
         pipeline.requeue_stuck(session)
     start_queue()
     scheduler.start()
@@ -241,8 +242,20 @@ def report_view(
 
 @app.get("/petct", response_class=HTMLResponse)
 def petct_page(request: Request, session: SessionDep):
-    context = {"dyn": petct.dynamics(session)}
+    context = {
+        "dyn": petct.dynamics(session),
+        "foci": session.scalars(select(Focus).order_by(Focus.position)).all(),
+    }
     return templates.TemplateResponse(request, "petct.html", context)
+
+
+@app.post("/petct/merge")
+def petct_merge(
+    session: SessionDep, source: Annotated[int, Form()], target: Annotated[str, Form()] = ""
+):
+    if target.isdigit():
+        petct.merge(session, source, int(target))
+    return RedirectResponse("/petct", 303)
 
 
 @app.get("/labs/{code}", response_class=HTMLResponse)
@@ -376,6 +389,12 @@ def review_page(request: Request, session: SessionDep, doc_id: int):
     context = {"doc": doc, "next_id": next_id, "pages": pages}
     if doc.kind == "petct":
         context["foci"] = session.scalars(select(Focus).order_by(Focus.position)).all()
+        # Подсказка связи — на момент открытия: очаги могли появиться после распознавания
+        context["suggested"] = {
+            x.id: x.focus_id or petct.suggest(session, x.name, st.taken_on)
+            for st in doc.studies
+            for x in st.lesions
+        }
         context["diffs"] = [d for st in doc.studies for d in pipeline.compare(session, st)]
     return templates.TemplateResponse(request, "review.html", context)
 
@@ -437,6 +456,7 @@ def _apply_petct_form(session: Session, doc: Document, form) -> None:
             lesion.raw_suv, lesion.suv = suv or None, petct.number(suv)
             focus = str(form.get(f"{key}_focus", ""))
             lesion.focus = session.get(Focus, int(focus)) if focus.isdigit() else None
+            lesion.new_focus = focus == "new"  # явный выбор «новый очаг» — не подбирать
 
 
 @app.get("/review/{doc_id}/page/{n}.png")

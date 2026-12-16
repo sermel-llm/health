@@ -27,8 +27,9 @@
         <div class="sub">{{ l.region or "" }}</div>
         {% if editable %}
         <select name="{{ k }}_focus" aria-label="Это тот же очаг, что">
-          <option value="">новый очаг</option>
-          {% for f in foci %}<option value="{{ f.id }}" {% if l.focus_id == f.id %}selected{% endif %}>= {{ f.name }}</option>{% endfor %}
+          {% set sug = suggested.get(l.id) %}
+          <option value="new" {% if not sug %}selected{% endif %}>новый очаг</option>
+          {% for f in foci %}<option value="{{ f.id }}" {% if sug == f.id %}selected{% endif %}>= {{ f.name }}</option>{% endfor %}
         </select>
         {% elif l.focus %}<div class="sub">очаг: {{ l.focus.name }}</div>{% endif %}
       </td>

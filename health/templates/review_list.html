@@ -21,16 +21,16 @@
     {% if busy %}<span class="muted" style="font-size:13px">распознаю… страница обновится сама</span>
     {% elif docs %}<form method="post" action="/review/retry-all"><button class="btn sm" title="После улучшения распознавания: ещё раз отправить таблицы всех непроверенных документов">{{ icon("refresh-cw") }}Распознать заново все непроверенные</button></form>{% endif %}</div>
   {% if docs %}
-  <table>
-    <tr><th>№</th><th>Исследование</th><th>Бланк</th><th>Загружен</th><th>Состояние</th><th></th></tr>
+  <table class="stack-sm">
+    <tr class="hide-sm"><th>№</th><th>Исследование</th><th>Бланк</th><th>Загружен</th><th>Состояние</th><th></th></tr>
     {% for d in docs %}
     {% set label, kind = status_labels[d.status] %}
     <tr>
-      <td class="mono">{{ d.id }}</td>
+      <td class="mono hide-sm">{{ d.id }}</td>
       <td>{{ d.title or "—" }}{% if d.problem %}<div class="muted" style="font-size:13px">{{ d.problem }}</div>{% endif %}</td>
-      <td>{{ template_labels.get(d.template, "—") if d.template else "—" }}</td>
-      <td class="mono">{{ d.uploaded_at | date }}</td>
-      <td><span class="badge {{ kind }}">{{ label }}</span></td>
+      <td class="meta">{{ template_labels.get(d.template, "—") if d.template else "—" }}</td>
+      <td class="mono meta">{{ d.uploaded_at | date }}</td>
+      <td class="meta"><span class="badge {{ kind }}">{{ label }}</span></td>
       <td class="r">{% if d.status.value in ("review", "blocked", "error") %}<a class="btn sm" href="/review/{{ d.id }}">Открыть</a>{% endif %}</td>
     </tr>
     {% endfor %}
@@ -43,11 +43,11 @@
 {% if confirmed %}
 <section class="card panel">
   <div class="panel-head"><h2>Недавно подтверждённые</h2></div>
-  <table>
+  <table class="stack-sm">
     {% for d in confirmed %}
-    <tr><td class="mono">{{ d.id }}</td><td>{{ d.title or "—" }}</td>
-      <td>{{ template_labels.get(d.template, "—") if d.template else "—" }}</td>
-      <td class="mono">{{ d.confirmed_at | date }}</td><td class="r"><a href="/review/{{ d.id }}">данные</a></td></tr>
+    <tr><td class="mono hide-sm">{{ d.id }}</td><td>{{ d.title or "—" }}</td>
+      <td class="meta">{{ template_labels.get(d.template, "—") if d.template else "—" }}</td>
+      <td class="mono meta">{{ d.confirmed_at | date }}</td><td class="r"><a href="/review/{{ d.id }}">данные</a></td></tr>
     {% endfor %}
   </table>
 </section>

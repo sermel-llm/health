@@ -29,6 +29,7 @@
       <form method="post" action="/logout"><button class="btn ghost sm">{{ icon("log-out") }}Выйти</button></form>
     {% endif %}
   </div></header>
+  <script>document.querySelector(".tabs a.on")?.scrollIntoView({block: "nearest", inline: "center"});</script>
   <main class="page">
     {% if auth_warning() %}<div class="notice warn">{{ icon("triangle-alert") }}<span>{{ auth_warning() }}</span></div>{% endif %}
     {% block content %}{% endblock %}

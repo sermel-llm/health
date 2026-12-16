@@ -13,11 +13,14 @@
 {% if reasons %}<div class="notice warn">{{ icon("triangle-alert") }}<span>Требует внимания: {{ reasons | join(", ") }}</span></div>{% endif %}
 
 {% set last = series.latest %}
+{% if not series.points %}
+<section class="card panel"><div class="empty">Значений пока нет: показатель есть в справочнике, но ни в одном подтверждённом анализе не встречался.</div></section>
+{% else %}
 <div class="stats">
   {% set lf = series.flag_of(last) if last else None %}
   <div class="card stat"><div class="label">Последнее</div>
-    <div class="value {{ 'text-err' if lf }}">{{ last.result.raw_value if last else "—" }}{% if lf == "low" %}↓{% elif lf == "high" %}↑{% endif %}</div>
-    <div class="hint">{{ last.taken_on | date if last else "" }}{% if last %} · норма {{ series.ref_text_of(last) or "—" }}{% endif %}</div></div>
+    <div class="value {{ 'text-err' if lf }}">{{ last.result.raw_value | num if last else "—" }}{% if lf == "low" %}↓{% elif lf == "high" %}↑{% endif %}</div>
+    <div class="hint">{{ last.taken_on | date if last else "" }}{% if last %} · норма {{ (series.ref_text_of(last) or "—") | ref }}{% endif %}</div></div>
   <div class="card stat"><div class="label">Минимум</div><div class="value">{{ "%g" % stat_min if stat_min is not none else "—" }}</div><div class="hint">за всё время</div></div>
   <div class="card stat"><div class="label">Максимум</div><div class="value">{{ "%g" % stat_max if stat_max is not none else "—" }}</div><div class="hint">за всё время</div></div>
   <div class="card stat"><div class="label">Изменение</div><div class="value">{{ ("%+.0f%%" % change) if change is not none else "—" }}</div><div class="hint">к прошлому значению</div></div>
@@ -40,14 +43,15 @@
     {% for p in series.points | reverse %}{% set f = series.flag_of(p) %}
     <tr class="{{ 'flag-' ~ f if f }}">
       <td class="mono">{{ p.taken_on | date }}</td>
-      <td class="r num">{{ p.result.raw_value }}{% if f == "low" %} ↓{% elif f == "high" %} ↑{% endif %}</td>
-      <td>{{ p.result.unit or "" }}</td><td>{{ p.result.ref_text or "" }}</td>
+      <td class="r num">{{ p.result.raw_value | num }}{% if f == "low" %} ↓{% elif f == "high" %} ↑{% endif %}</td>
+      <td>{{ p.result.unit | unit }}</td><td class="nowrap">{{ (p.result.ref_text or "") | ref }}</td>
       <td>{{ p.lab or "—" }} · <a href="/review/{{ p.doc_id }}">док. {{ p.doc_id }}</a></td>
       <td class="muted">{{ p.result.raw_name }}</td>
     </tr>
     {% endfor %}
   </table>
 </section>
+{% endif %}
 
 {% if param.watched %}
 <section class="card panel">

@@ -255,7 +255,8 @@ def test_repair_and_merge(isolated, pages):
         assert center.studies[0].primary and not emias.studies[0].primary
         a, b = [f.id for f in session.query(Focus)]
     client = TestClient(app)
-    assert "Объединить" in client.get("/petct").text
+    # оба очага описаны 10.06 — объединять не с чем, меню нет
+    assert "Это тот же очаг, что" not in client.get("/petct").text
     # оба очага описаны в одном исследовании — разные очаги, объединять нельзя
     r = client.post("/petct/merge", data={"source": b, "target": str(a)}, follow_redirects=False)
     assert "refused=1" in r.headers["location"]
@@ -282,7 +283,6 @@ def test_move_description(isolated, pages):
         busy = next(f for f in taken if f != source)
         foci = session.query(Focus).count()
     client = TestClient(app)
-    assert "Перенести" in client.get("/petct").text
     r = client.post(
         "/petct/move",
         data={"source": source, "taken_on": day.isoformat(), "target": other},
@@ -299,3 +299,36 @@ def test_move_description(isolated, pages):
         follow_redirects=False,
     )
     assert "refused=1" in r.headers["location"]
+
+
+def test_personal_boxes(monkeypatch):
+    """Маска оригинала: строка с полем личных данных закрыта целиком, ФИО — по словам."""
+    import contextlib
+
+    from health.labs import extract
+
+    def w(text, x0, top):
+        return {"text": text, "x0": x0, "x1": x0 + 40, "top": top, "bottom": top + 10}
+
+    words = [
+        w("Пациент:", 10, 10),
+        w("Сидоров", 60, 10),  # поле — вся строка
+        w("Врач", 10, 30),
+        w("Петров", 60, 30),
+        w("Сидоров", 110, 30),  # ФИО владельца — слово
+        w("Гемоглобин", 10, 50),
+        w("127", 60, 50),  # обычная строка — без маски
+    ]
+
+    class Page:
+        def extract_words(self, **_):
+            return words
+
+    class Pdf:
+        pages = [Page()]
+
+    monkeypatch.setattr(extract.pdfplumber, "open", lambda _: contextlib.nullcontext(Pdf()))
+    boxes = extract.personal_boxes(b"", 0, ["Сидоров Иван"])
+    assert (10, 10, 100, 20) in boxes
+    assert (110, 30, 150, 40) in boxes
+    assert len(boxes) == 2

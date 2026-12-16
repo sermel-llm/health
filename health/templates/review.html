@@ -21,6 +21,7 @@
         <button type="button" class="btn sm ghost" data-zoom-fit>По ширине</button>
       </div>
       {% endif %}
+      {% if doc.has_file and pages %}<button type="button" class="btn sm ghost" data-unmask aria-pressed="false" title="Личные данные на страницах закрыты плашками">{{ icon("eye") }}<span>Показать личные данные</span></button>{% endif %}
       {% if doc.has_file %}<a class="btn sm ghost" href="/review/{{ doc.id }}/file" target="_blank" rel="noopener">{{ icon("external-link") }}PDF</a>{% endif %}</div>
     {% if doc.has_file and pages %}
       <div class="pages" data-pages>
@@ -29,6 +30,15 @@
       {% endfor %}
       </div>
       <script>
+      // Личные данные закрыты плашками; кнопка показывает страницы целиком (только на этом экране)
+      document.querySelector("[data-unmask]")?.addEventListener("click", (e) => {
+        const btn = e.currentTarget, full = btn.getAttribute("aria-pressed") !== "true";
+        btn.setAttribute("aria-pressed", full);
+        btn.querySelector("span").textContent = full ? "Скрыть личные данные" : "Показать личные данные";
+        document.querySelectorAll("[data-pages] img").forEach((img) => {
+          img.src = img.src.split("?")[0] + (full ? "?full=1" : "");
+        });
+      });
       // Масштаб оригинала: 100% = по ширине колонки; при увеличении — прокрутка внутри колонки.
       // Двойной клик по странице — увеличить вдвое в этом месте или вернуть по ширине.
       (() => {

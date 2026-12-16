@@ -20,12 +20,14 @@
     <div class="row">
       <a class="btn" href="/settings/export">{{ icon("download") }}Скачать экспорт</a>
       <form method="post" action="/settings/import" enctype="multipart/form-data" class="row">
-        <input type="file" name="file" accept="application/json,.json" required aria-label="Файл экспорта">
+        <label class="filepick inline"><input type="file" name="file" accept="application/json,.json" required aria-label="Файл экспорта">
+          <span class="btn sm">Выбрать файл</span><span class="muted" data-files>экспорт .json</span></label>
         <button class="btn">{{ icon("upload") }}Импортировать</button>
       </form>
     </div>
   </div>
 </section>
+<script src="/static/filepick.js?v={{ app_version }}"></script>
 {% endblock %}
 {% block content %}
 <div class="page-head"><div>
@@ -79,10 +81,12 @@
     <div class="row">
       <a class="btn" href="/settings/export">{{ icon("download") }}Скачать экспорт</a>
       <form method="post" action="/settings/import" enctype="multipart/form-data" class="row">
-        <input type="file" name="file" accept="application/json,.json" required aria-label="Файл экспорта">
+        <label class="filepick inline"><input type="file" name="file" accept="application/json,.json" required aria-label="Файл экспорта">
+          <span class="btn sm">Выбрать файл</span><span class="muted" data-files>экспорт .json</span></label>
         <button class="btn">{{ icon("upload") }}Импортировать</button>
       </form>
     </div>
   </div>
 </section>
+<script src="/static/filepick.js?v={{ app_version }}"></script>
 {% endblock %}

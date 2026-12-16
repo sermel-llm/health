@@ -15,7 +15,7 @@
 <section class="card panel">
   <div class="panel-head"><h2>Исследования</h2><span class="count">{{ dyn.studies | length }}</span></div>
   <div class="matrix-wrap">
-  <table class="matrix">
+  <table class="matrix fill">
     <tr><th class="name"></th>{% for d in dyn.dates %}<th class="r mono">{{ d | date }}</th>{% endfor %}</tr>
     <tr><td class="name">Оценка ответа</td>{% for s in dyn.studies %}<td class="r">{{ s.response or "—" }}</td>{% endfor %}</tr>
     <tr><td class="name">SUVmax печени / пула крови</td>{% for s in dyn.studies %}<td class="r mono">{{ s.liver_suv or "—" }} / {{ s.pool_suv or "—" }}</td>{% endfor %}</tr>
@@ -24,21 +24,24 @@
   </div>
 </section>
 
+{% macro focus_label(f) %}{{ f.focus.name }} ({{ f.cells.keys() | map("short_date") | join(", ") }}){% endmacro %}
 {% for row in dyn.rows %}
+{# куда можно объединить: очаги без общих дат #}
+{% set merge_to = [] %}{% for other in dyn.rows if other.focus.id != row.focus.id and not (row.cells.keys() | select("in", other.cells) | list) %}{% set _ = merge_to.append(other) %}{% endfor %}
 <section class="card panel">
   <div class="panel-head"><h2>{{ row.focus.name }}</h2><span class="spacer"></span>
-    {% if dyn.rows | length > 1 %}
-    <form method="post" action="/petct/merge" class="row">
-      <input type="hidden" name="source" value="{{ row.focus.id }}">
-      <select name="target" aria-label="Это тот же очаг, что">
-        <option value="">это тот же очаг, что…</option>
-        {% for other in dyn.rows if other.focus.id != row.focus.id %}<option value="{{ other.focus.id }}">{{ other.focus.name }} ({{ other.cells.keys() | map("short_date") | join(", ") }})</option>{% endfor %}
-      </select>
-      <button class="btn sm">Объединить</button>
-    </form>
+    {% if merge_to %}
+    <details class="menu">
+      <summary class="btn sm ghost" title="Этот очаг — тот же, что другой">{{ icon("merge") }}Объединить</summary>
+      <form method="post" action="/petct/merge" class="menu-body">
+        <input type="hidden" name="source" value="{{ row.focus.id }}">
+        <div class="muted small">Это тот же очаг, что:</div>
+        {% for other in merge_to %}<button class="menu-item" name="target" value="{{ other.focus.id }}">{{ focus_label(other) }}</button>{% endfor %}
+      </form>
+    </details>
     {% endif %}</div>
-  <table class="matrix">
-    <tr><th class="name">Дата</th><th class="r">Размеры, мм</th><th class="r">Объём*, см³</th><th class="r">Изменение</th><th class="r">SUVmax</th></tr>
+  <table class="matrix fill">
+    <tr><th class="name">Дата</th><th class="r">Размеры, мм</th><th class="r">Объём*, см³</th><th class="r">Изменение</th><th class="r">SUVmax</th><th class="act"></th></tr>
     {% for d in dyn.dates %}{% set c = row.cells.get(d) %}
     <tr><td class="name mono">{{ d | date }}</td>
       {% if c %}
@@ -46,25 +49,30 @@
       <td class="r mono">{{ "%.0f" | format(c.volume) if c.volume else "—" }}</td>
       <td class="r mono">{{ c.change or "—" }}</td>
       <td class="r mono">{{ c.lesion.raw_suv or "—" }}</td>
-      {% else %}<td class="r muted" colspan="4">не описан</td>{% endif %}
+      <td class="act">
+        {% set move_to = [] %}{% for other in dyn.rows if other.focus.id != row.focus.id and d not in other.cells %}{% set _ = move_to.append(other) %}{% endfor %}
+        {% if move_to and row.cells | length > 1 %}
+        <details class="menu right">
+          <summary class="btn sm ghost icon-only" title="Это описание относится к другому очагу" aria-label="Перенести описание за {{ d | date }}">{{ icon("ellipsis") }}</summary>
+          <form method="post" action="/petct/move" class="menu-body">
+            <input type="hidden" name="source" value="{{ row.focus.id }}"><input type="hidden" name="taken_on" value="{{ d.isoformat() }}">
+            <div class="muted small">Описание за {{ d | date }} относится к очагу:</div>
+            {% for other in move_to %}<button class="menu-item" name="target" value="{{ other.focus.id }}">{{ focus_label(other) }}</button>{% endfor %}
+          </form>
+        </details>
+        {% endif %}</td>
+      {% else %}<td class="r muted" colspan="5">не описан</td>{% endif %}
     </tr>
     {% endfor %}
   </table>
-  {% if row.cells | length > 1 and dyn.rows | length > 1 %}
-  <form method="post" action="/petct/move" class="row ctrl3d">
-    <input type="hidden" name="source" value="{{ row.focus.id }}">
-    <span class="muted small">Описание за</span>
-    <select name="taken_on" aria-label="Дата">{% for d in row.cells.keys() %}<option value="{{ d.isoformat() }}">{{ d | date }}</option>{% endfor %}</select>
-    <span class="muted small">относится к очагу</span>
-    <select name="target" aria-label="Очаг">
-      <option value="">выберите…</option>
-      {% for other in dyn.rows if other.focus.id != row.focus.id %}<option value="{{ other.focus.id }}">{{ other.focus.name }} ({{ other.cells.keys() | map("short_date") | join(", ") }})</option>{% endfor %}
-    </select>
-    <button class="btn sm">Перенести</button>
-  </form>
-  {% endif %}
 </section>
 {% endfor %}
+
+<script>
+// меню действий: открыто одно, закрывается щелчком мимо и Esc
+document.addEventListener("click", (e) => document.querySelectorAll("details.menu[open]").forEach((m) => { if (!m.contains(e.target)) m.open = false; }));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") document.querySelectorAll("details.menu[open]").forEach((m) => (m.open = false)); });
+</script>
 
 {% set model = dyn.model_data() %}
 {% if model %}

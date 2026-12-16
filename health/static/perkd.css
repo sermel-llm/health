@@ -157,7 +157,7 @@ footer.foot { max-width: 1200px; margin: 0 auto; padding: 16px 24px 32px; font-f
   .hide-sm { display: none; }
   th, td { padding-left: 10px; padding-right: 10px; }
 }
-td.mono, td a.mono, .nowrap { white-space: nowrap; }
+td.mono, td a.mono, td.num, .nowrap { white-space: nowrap; }
 
 /* Иконки Lucide (спрайт /static/icons.svg) */
 .icon { width: 16px; height: 16px; flex: none; vertical-align: -3px; }
@@ -201,11 +201,25 @@ summary { cursor: pointer; }
 .stat .text-ok, .sub.text-ok { color: var(--accent); } .stat .text-err, .sub.text-err { color: var(--danger); }
 .grid-2 > *, .settings-grid > * { min-width: 0; }
 .card.panel { overflow-x: auto; }
+.tabs a { white-space: nowrap; }
 @media (max-width: 760px) {
   .topbar-in { gap: 12px; }
-  .tabs { overflow-x: auto; }
+  /* меню прокручивается вбок, без полосы; активная вкладка видна (base.html) */
+  .tabs { overflow-x: auto; min-width: 0; flex: 1 1 auto; scrollbar-width: none;
+    mask-image: linear-gradient(to right, #000 85%, transparent); }
+  .tabs::-webkit-scrollbar { display: none; }
   .tabs a { padding: 6px 8px; }
   .brand .mod { display: none; }
+  .topbar .spacer { display: none; }
+  /* таблицы: узкая закреплённая колонка названия */
+  table.matrix .name { width: 150px; min-width: 150px; max-width: 150px; }
+  table.matrix th.r, table.matrix td.r { min-width: 64px; }
+  td.sticky-sm, th.sticky-sm { position: sticky; left: 0; background: var(--panel); z-index: 1; min-width: 140px; }
+  .stack-sm td { display: block; border: 0; padding-top: 0; padding-bottom: 0; }
+  .stack-sm tr { display: block; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  .stack-sm .hide-sm { display: none; }
+  .stack-sm td.meta { color: var(--muted); font-size: 12px; display: inline-block; padding-right: 0; }
+  .panel-head { flex-wrap: wrap; }
 }
 
 /* Шапка страницы по модульной сетке: текст — 3 колонки, кнопки — 4-я колонка,
@@ -476,14 +490,16 @@ details.sent pre { white-space: pre-wrap; font-family: var(--mono); font-size: 1
 table.results .name { font-size: 13px; line-height: 1.35; }
 /* Показатели: таблица «показатель × даты» */
 .matrix-wrap { overflow-x: auto; }
-table.matrix { width: max-content; min-width: 100%; }
+table.matrix { width: auto; }
 table.matrix th, table.matrix td { padding: 6px 10px; white-space: nowrap; }
-table.matrix .name { position: sticky; left: 0; background: var(--panel); min-width: 220px; max-width: 320px; white-space: normal; z-index: 1; }
+table.matrix .name { position: sticky; left: 0; background: var(--panel); width: 320px; min-width: 320px; max-width: 320px; white-space: normal; z-index: 1; }
+/* одинаковая ширина колонок дат — группы на странице выровнены друг под другом */
+table.matrix th.r, table.matrix td.r { min-width: 84px; }
 table.matrix .name .sub { font-size: 12px; color: var(--muted); }
 table.matrix td.flag-low, table.matrix td.flag-high, table tr.flag-low td, table tr.flag-high td { color: var(--danger); background: var(--danger-soft); }
 table.matrix sup { color: var(--muted); font-size: 10px; margin-left: 2px; }
-.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.seg a { padding: 6px 12px; font-size: 13px; color: var(--muted); }
+.seg { display: inline-flex; flex: none; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg a { padding: 6px 12px; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .seg a.on { background: var(--subtle); color: var(--fg); }
 .seg a + a { border-left: 1px solid var(--border); }
 .chart-box { position: relative; height: 320px; padding: 12px 16px; }
@@ -497,3 +513,27 @@ table.matrix sup { color: var(--muted); font-size: 10px; margin-left: 2px; }
 .ctrl3d .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
 p.conclusion { white-space: pre-wrap; font-size: 13px; }
 input.wide { width: 100%; }
+
+/* Выбор файлов (filepick.js): поле с пунктирной рамкой, своя кнопка, перетаскивание */
+label.filepick { position: relative; display: flex; align-items: center; gap: 10px; padding: 18px 16px; border: 1px dashed var(--border); border-radius: var(--radius);
+  cursor: pointer; font-weight: 400; font-size: 13px; min-width: 0; }
+label.filepick:hover, label.filepick.drag { border-color: var(--fg); background: var(--subtle); }
+label.filepick.has [data-files] { color: var(--fg); }
+label.filepick [data-files] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+label.filepick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+label.filepick input:focus-visible ~ .btn { outline: 2px solid color-mix(in srgb, var(--info) 40%, transparent); }
+label.filepick.inline { padding: 0 10px 0 3px; height: 34px; border-style: solid; }
+
+/* Меню действий: <details class="menu"><summary class="btn">…</summary><div class="menu-body">… */
+details.menu { position: relative; }
+details.menu > summary { list-style: none; }
+details.menu > summary::-webkit-details-marker { display: none; }
+details.menu .menu-body { position: absolute; top: calc(100% + 4px); right: 0; z-index: 10; min-width: 260px; max-width: min(420px, 90vw);
+  display: flex; flex-direction: column; gap: 2px; padding: 6px; background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / .18); white-space: normal; }
+details.menu .menu-body .small { padding: 4px 8px; font-size: 12px; }
+.menu-item { text-align: left; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: 400 13px var(--sans); cursor: pointer; }
+.menu-item:hover, .menu-item:focus-visible { background: var(--subtle); }
+.btn.icon-only { padding: 0 6px; }
+table.matrix td.act, table.matrix th.act { width: 36px; padding: 2px 6px; text-align: right; }
+table.matrix.fill { width: 100%; }

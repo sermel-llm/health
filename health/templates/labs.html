@@ -18,22 +18,25 @@
 </div></section>
 {% else %}
 {% for group, rows in m.groups %}
+{# только даты, где в группе есть значения #}
+{% set ns = namespace(dates=[]) %}
+{% for d in m.dates %}{% for s, cells in rows if d in cells %}{% if loop.first %}{% set ns.dates = ns.dates + [d] %}{% endif %}{% endfor %}{% endfor %}
 <section class="card panel">
   <div class="panel-head"><h2>{{ group }}</h2><span class="count">{{ rows | length }}</span></div>
   <div class="matrix-wrap">
   <table class="matrix">
     <tr><th class="name">Показатель</th>
-      {% for d in m.dates %}<th class="r mono">{{ d | short_date }}</th>{% endfor %}</tr>
+      {% for d in ns.dates %}<th class="r mono">{{ d | short_date }}</th>{% endfor %}</tr>
     {% for s, cells in rows %}
     <tr>
       <td class="name"><a href="/labs/{{ s.parameter.code }}">{{ s.parameter.name }}</a>
         {% if s.parameter.watched %}<span class="text-warn" title="Под наблюдением">●</span>{% endif %}
-        <div class="sub">{{ s.parameter.short or "" }}{% if s.main_unit %} · {{ s.points[-1].result.unit }}{% endif %}</div></td>
-      {% for d in m.dates %}
+        <div class="sub">{{ [s.parameter.short, s.points[-1].result.unit | unit if s.main_unit] | select | join(" · ") }}</div></td>
+      {% for d in ns.dates %}
         {% set pts = cells.get(d) %}
         {% if pts %}{% set r = pts[-1].result %}{% set f = s.flag_of(pts[-1]) %}{% set ref = s.ref_text_of(pts[-1]) %}
-        <td class="r num {{ 'flag-' ~ f if f }}" title="{{ r.raw_value }} {{ r.unit or '' }}{% if ref %} · норма {{ ref }}{% endif %}{% if pts[-1].lab %} · {{ pts[-1].lab }}{% endif %}{% if pts | length > 1 %} · разных значений за день: {{ pts | length }}{% endif %}">
-          {{ r.raw_value }}{% if f == "low" %}↓{% elif f == "high" %}↑{% endif %}{% if pts | length > 1 %}<sup>{{ pts | length }}</sup>{% endif %}</td>
+        <td class="r num {{ 'flag-' ~ f if f }}" title="{{ r.raw_value | num }} {{ r.unit | unit }}{% if ref %} · норма {{ ref | ref }}{% endif %}{% if pts[-1].lab %} · {{ pts[-1].lab }}{% endif %}{% if pts | length > 1 %} · разных значений за день: {{ pts | length }}{% endif %}">
+          {{ r.raw_value | num }}{% if f == "low" %}↓{% elif f == "high" %}↑{% endif %}{% if pts | length > 1 %}<sup>{{ pts | length }}</sup>{% endif %}</td>
         {% else %}<td class="r muted">·</td>{% endif %}
       {% endfor %}
     </tr>

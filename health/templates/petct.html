@@ -7,7 +7,7 @@
 </div></div>
 
 {% if refused %}
-<section class="card panel"><div class="empty">Не объединено: оба очага описаны в одном исследовании — значит, это разные очаги.</div></section>
+<section class="card panel"><div class="empty">Не выполнено: у выбранного очага уже есть описание за эту дату — значит, это разные очаги.</div></section>
 {% endif %}
 {% if not dyn.studies %}
 <section class="card panel"><div class="empty">Подтверждённых протоколов ПЭТ/КТ нет. <a href="/upload">Загрузить</a>.</div></section>
@@ -50,6 +50,19 @@
     </tr>
     {% endfor %}
   </table>
+  {% if row.cells | length > 1 and dyn.rows | length > 1 %}
+  <form method="post" action="/petct/move" class="row ctrl3d">
+    <input type="hidden" name="source" value="{{ row.focus.id }}">
+    <span class="muted small">Описание за</span>
+    <select name="taken_on" aria-label="Дата">{% for d in row.cells.keys() %}<option value="{{ d.isoformat() }}">{{ d | date }}</option>{% endfor %}</select>
+    <span class="muted small">относится к очагу</span>
+    <select name="target" aria-label="Очаг">
+      <option value="">выберите…</option>
+      {% for other in dyn.rows if other.focus.id != row.focus.id %}<option value="{{ other.focus.id }}">{{ other.focus.name }} ({{ other.cells.keys() | map("short_date") | join(", ") }})</option>{% endfor %}
+    </select>
+    <button class="btn sm">Перенести</button>
+  </form>
+  {% endif %}
 </section>
 {% endfor %}
 

@@ -283,6 +283,34 @@ def merge(session, source_id: int, target_id: int) -> bool:
     return True
 
 
+def move(session, focus_id: int, taken_on, target_id: int) -> bool:
+    """Описание очага за дату (из обоих источников) относится к очагу target.
+    Отказ, если у target уже есть описание за эту дату. Опустевший очаг удаляется."""
+    from sqlalchemy import func, select
+
+    from health.models import Focus, Lesion, Study
+
+    if focus_id == target_id or session.get(Focus, target_id) is None:
+        return False
+    if taken_on in _dates(session, target_id):
+        return False
+    lesions = session.scalars(
+        select(Lesion).join(Study).where(Lesion.focus_id == focus_id, Study.taken_on == taken_on)
+    ).all()
+    if not lesions:
+        return False
+    for lesion in lesions:
+        lesion.focus_id = target_id
+    session.flush()
+    left = session.scalar(
+        select(func.count()).select_from(Lesion).where(Lesion.focus_id == focus_id)
+    )
+    if not left:
+        session.delete(session.get(Focus, focus_id))
+    session.commit()
+    return True
+
+
 def repair(session) -> None:
     """При запуске: протокол центра — основной за свою дату; очаги второго источника — те же,
     что у основного (по точному названию). Исправляет подтверждённое до 1.1.0-фикса."""

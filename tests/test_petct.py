@@ -9,7 +9,7 @@ from health import petct
 from health.app import app
 from health.export_io import export_all, import_all
 from health.labs import pipeline
-from health.models import DocStatus, Focus, Study
+from health.models import DocStatus, Focus, Lesion, Study
 from tests import samples
 from tests.test_labs_pipeline import FakeClaude
 
@@ -262,3 +262,40 @@ def test_repair_and_merge(isolated, pages):
     assert "разные очаги" in client.get("/petct?refused=1").text
     with isolated() as session:
         assert session.query(Focus).count() == 2
+
+
+def test_move_description(isolated, pages):
+    with isolated() as session:
+        pages["pages"] = [samples.PETCT_CENTER]
+        june = run(session, FakeClaude(reply()), b"%PDF 1")
+        pipeline.confirm(session, june)
+        pages["pages"] = [samples.PETCT_CENTER_LATER]
+        later = run(session, FakeClaude(reply()), b"%PDF 2")
+        pipeline.confirm(session, later)
+        lesion = later.studies[0].lesions[0]
+        source, day = lesion.focus_id, later.studies[0].taken_on
+        taken = {x.focus_id for x in later.studies[0].lesions}
+        extra = Focus(name="Пустой очаг", position=99)
+        session.add(extra)
+        session.commit()
+        other = extra.id
+        busy = next(f for f in taken if f != source)
+        foci = session.query(Focus).count()
+    client = TestClient(app)
+    assert "Перенести" in client.get("/petct").text
+    r = client.post(
+        "/petct/move",
+        data={"source": source, "taken_on": day.isoformat(), "target": other},
+        follow_redirects=False,
+    )
+    assert "refused" not in r.headers["location"]
+    with isolated() as session:
+        assert session.get(Lesion, lesion.id).focus_id == other
+        assert session.query(Focus).count() == foci
+    # у очага уже есть описание за эту дату — отказ
+    r = client.post(
+        "/petct/move",
+        data={"source": other, "taken_on": day.isoformat(), "target": busy},
+        follow_redirects=False,
+    )
+    assert "refused=1" in r.headers["location"]

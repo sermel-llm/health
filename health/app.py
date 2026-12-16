@@ -259,6 +259,22 @@ def petct_merge(
     return RedirectResponse("/petct", 303)
 
 
+@app.post("/petct/move")
+def petct_move(
+    session: SessionDep,
+    source: Annotated[int, Form()],
+    taken_on: Annotated[str, Form()],
+    target: Annotated[str, Form()] = "",
+):
+    try:
+        day = date.fromisoformat(taken_on)
+    except ValueError:
+        return RedirectResponse("/petct", 303)
+    if target.isdigit() and not petct.move(session, source, day, int(target)):
+        return RedirectResponse("/petct?refused=1", 303)
+    return RedirectResponse("/petct", 303)
+
+
 @app.get("/labs/{code}", response_class=HTMLResponse)
 def parameter_page(request: Request, session: SessionDep, code: str):
     param = _parameter(session, code)
